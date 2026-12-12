@@ -421,3 +421,149 @@ export interface OpeningDetailResponse {
     is_manual_override: boolean;
   }[];
 }
+
+export type RagNamespace = "student" | "opening" | "etl_audit" | "algorithm_run" | "knowledge";
+export type AiProviderChoice = "auto" | "gemini" | "openai";
+
+export interface RagStatus {
+  total_chunks: number;
+  namespaces: Record<string, number>;
+  embedding_model: string;
+  embedding_dim: number;
+  updated_at: string | null;
+  is_stale: boolean;
+  duration_ms?: number;
+  notes?: string[];
+  providers: {
+    gemini_configured: boolean;
+    openai_configured: boolean;
+  };
+}
+
+export interface RagHit {
+  chunk_id: number;
+  namespace: RagNamespace;
+  ref_id: string;
+  title: string;
+  content: string;
+  metadata: Record<string, unknown>;
+  score: number;
+  cosine_score: number;
+  lexical_score: number;
+}
+
+export interface RagSearchResponse {
+  query: string;
+  index_model: string;
+  query_model: string;
+  total_searched: number;
+  retrieval_ms: number;
+  hits: RagHit[];
+}
+
+export interface WhatIfSimulation {
+  id: string;
+  label: string;
+  description: string;
+  baseline_matched: number;
+  simulated_matched: number;
+  delta_seats: number;
+  baseline_avg_rank: number | null;
+  simulated_avg_rank: number | null;
+  simulated_edges: number;
+}
+
+export interface UnderfilledOpeningDiagnostic {
+  opening_id: number;
+  org_name: string;
+  title: string | null;
+  logo_url?: string | null;
+  brand_color?: string | null;
+  capacity: number;
+  filled: number;
+  vacant: number;
+  min_cgpa: number;
+  max_backlogs: number;
+  preferred_applicants: number;
+  eligible_applicants: number;
+  blocked_by_cgpa: number;
+  blocked_by_skill: number;
+  blocked_by_branch: number;
+  blocked_by_backlogs: number;
+  dominant_bottleneck: string;
+}
+
+export interface UnplacedProfileDiagnostic {
+  student_id: number;
+  roll_no: string;
+  name: string;
+  branch: string;
+  cgpa: number;
+  backlogs: number;
+  eligible_edges: number;
+  preferred_count: number;
+  primary_blocker: string;
+  skills: string[];
+}
+
+export interface PipelineIntelligence {
+  kind: CategoryKind;
+  overview: {
+    total_students: number;
+    kind_openings: number;
+    kind_seats: number;
+    placed_mcmf: number;
+    unplaced_mcmf: number;
+    vacant_seats: number;
+    total_preferences: number;
+    eligible_edges: number;
+    preference_survival_pct: number;
+    graph_density_pct: number;
+    reroute_gain_vs_greedy: number;
+    stability_tax_vs_gs: number;
+    mcmf_blocking_pairs: number;
+    greedy_matched: number;
+    gale_shapley_matched: number;
+    etl_repairs_total: number;
+    cgpa_imputed_students: number;
+    unresolved_preferences: number;
+  };
+  root_cause_breakdown: { cause: string; count: number }[];
+  top_unplaced_high_cgpa: UnplacedProfileDiagnostic[];
+  underfilled_openings: UnderfilledOpeningDiagnostic[];
+  what_if_simulations: WhatIfSimulation[];
+}
+
+export interface PipelineIntelligenceResponse {
+  intelligence: PipelineIntelligence;
+  rag_status: RagStatus;
+}
+
+export interface AiBriefingResponse {
+  kind: CategoryKind;
+  provider_used: string;
+  model_used: string;
+  fallback_note: string | null;
+  briefing: string;
+  diagnostics: PipelineIntelligence;
+}
+
+export interface SqlTraceItem {
+  sql?: string;
+  columns?: string[];
+  row_count?: number;
+  truncated?: boolean;
+  runtime_ms?: number;
+  rows?: Record<string, unknown>[];
+  error?: string;
+}
+
+export interface AiChatResponse {
+  reply: string;
+  provider_used: string;
+  model_used: string;
+  fallback_reason: string | null;
+  latency_ms: number;
+  rag: RagSearchResponse;
+  sql_traces: SqlTraceItem[];
+}

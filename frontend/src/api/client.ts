@@ -1,4 +1,7 @@
 import type {
+  AiBriefingResponse,
+  AiChatResponse,
+  AiProviderChoice,
   AlgorithmName,
   BenchmarkRow,
   CategoryKind,
@@ -10,6 +13,10 @@ import type {
   MatchingGraphResponse,
   OpeningDetailResponse,
   OpeningSummary,
+  PipelineIntelligenceResponse,
+  RagNamespace,
+  RagSearchResponse,
+  RagStatus,
   StudentDetailResponse,
   StudentSummary,
 } from "../types/api";
@@ -217,4 +224,43 @@ export const api = {
         is_manual_override: number;
       }[];
     }>(`/api/export/report-data?algorithm=${algorithm}`),
+
+  getPipelineIntelligence: (kind: CategoryKind) =>
+    request<PipelineIntelligenceResponse>(`/api/ai/intelligence?kind=${kind}`),
+
+  generateAiBriefing: (kind: CategoryKind, provider: AiProviderChoice = "auto") =>
+    request<AiBriefingResponse>("/api/ai/briefing", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, provider }),
+    }),
+
+  getRagStatus: () => request<RagStatus>("/api/ai/rag/status"),
+
+  reindexRag: (mode: "auto" | "gemini" | "openai" | "local" = "auto") =>
+    request<RagStatus>("/api/ai/rag/reindex", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode }),
+    }),
+
+  searchRag: (query: string, topK = 8, namespace?: RagNamespace | null) =>
+    request<RagSearchResponse>("/api/ai/rag/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, top_k: topK, namespace: namespace || null, prefer_neural: true }),
+    }),
+
+  sendAiChat: (payload: {
+    messages: { role: "user" | "assistant"; content: string }[];
+    kind: CategoryKind;
+    provider: AiProviderChoice;
+    top_k?: number;
+    namespace?: RagNamespace | null;
+  }) =>
+    request<AiChatResponse>("/api/ai/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
 };

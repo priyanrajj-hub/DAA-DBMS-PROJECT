@@ -3,7 +3,7 @@
 > **Live Vercel App**: [`https://allociq.vercel.app`](https://allociq.vercel.app) *(protected by Vercel team SSO by default; disable Deployment Protection in Vercel Project Settings if public unauthenticated access is desired)*  
 > **DBMS + DAA Course & Portfolio Project** · Full-stack college allocation engine assigning ~150 students across **Placements**, **Internships**, and **Faculty Projects** under seat capacities, multi-criteria eligibility rules, and two-sided preferences.
 
-AllocIQ ingests deliberately messy ("unstructured") student CSVs and opening JSONs—or **live real-world placement CSVs fetched directly from GitHub/URLs**—into a **3NF SQLite database** guarded by **capacity triggers**, enriches openings with **real company logos, domains, roles, locations, and CTC/stipend metadata**, models allocation as a **capacitated bipartite flow network** solved by **6 pure-Python algorithms** (zero `networkx` or `ortools` in core algorithms), and presents an **interactive 3D topology + React Flow** web workbench featuring a **step-through augmenting path visualizer**.
+AllocIQ ingests deliberately messy ("unstructured") student CSVs and opening JSONs—or **live real-world placement CSVs fetched directly from GitHub/URLs**—into a **3NF SQLite database** guarded by **capacity triggers**, enriches openings with **real company logos, domains, roles, locations, and CTC/stipend metadata**, indexes cohorts, openings, solver metrics, and ETL audit logs in an embedded **SQLite Vector DB (`rag_chunks`)**, models allocation as a **capacitated bipartite flow network** solved by **6 pure-Python algorithms** (zero `networkx` or `ortools` in core algorithms), and presents a clean **10-screen editorial React Flow workbench** featuring **Pipeline Intelligence** what-if simulations, a **RAG + Read-Only SQL Placement Advisor**, and a **step-through augmenting path visualizer**.
 
 ---
 
@@ -17,8 +17,9 @@ flowchart LR
     DB --> VIEWS["SQL Views<br/>v_candidate_edges, v_opening_fill_rate, ..."]
     VIEWS --> ALG["Pure Python Solvers (core/algorithms/)<br/>FlowNet: Greedy, FF, EK, Dinic, MCMF, Gale-Shapley"]
     ALG --> DB
-    DB --> API["FastAPI REST API (api/)<br/>Read-only SQL Console + Triggered Overrides"]
-    API --> UI["React + Vite + TypeScript UI (frontend/)<br/>9 Screens · Dark/Light · Recharts + React Flow"]
+    DB --> VEC["SQLite Vector DB + Pipeline Intelligence (core/ai/)<br/>rag_chunks (256-d) + Counterfactual Flow Simulator"]
+    VEC --> API["FastAPI REST API (api/)<br/>Read-only SQL Console + RAG Chat + Triggered Overrides"]
+    API --> UI["React + Vite + TypeScript UI (frontend/)<br/>10 Screens · Light/Dark · Recharts + React Flow"]
 ```
 
 ---
@@ -33,6 +34,10 @@ DAA-DBMS-PROJECT/
 │   └── routes/              # dashboard, data_studio, matching, entities, sql_console, overrides
 ├── core/
 │   ├── config.py            # Canonical skill/branch alias dictionaries & paths
+│   ├── ai/                  # Embedded SQLite Vector DB, Pipeline Intelligence & RAG Agent
+│   │   ├── vector_store.py  # rag_chunks 256-d hybrid vector + lexical search & indexing
+│   │   ├── intelligence.py  # Unplaced root-cause diagnostics & counterfactual MCMF simulator
+│   │   └── chat_engine.py   # Multi-provider (Gemini / OpenAI / fallback) SQL-tooled RAG advisor
 │   └── algorithms/          # Pure Python DAA engine (no networkx / ortools)
 │       ├── flow_net.py      # Shared residual network FlowNet (edges i and i^1)
 │       ├── solvers.py       # Greedy, Ford-Fulkerson (+ step tracer), EK, Dinic, MCMF, GS
@@ -93,6 +98,12 @@ python -m core.algorithms.benchmark
 docker build -t allociq .
 docker run -p 8000:8000 allociq
 ```
+
+### 6. AI Chatbot, Vector DB (`rag_chunks`) & Pipeline Intelligence
+AllocIQ auto-loads environment variables from a gitignored `.env` / `.env.local` locally (or Vercel Secret env vars in production) with automatic provider fallback:
+- `GEMINI_API_KEY`: Gemini AI Studio key for grounded chat (`gemini-3.5-flash-lite`) with autonomous read-only SQL function calling (`run_readonly_sql`) + neural embeddings (`gemini-embedding-001`, 256-d).
+- `OPENAI_API_KEY`: Optional fallback / selectable OpenAI key (`gpt-4o-mini` + `text-embedding-3-small`).
+- When external APIs are unconfigured or rate-limited, `rag_chunks` runs seamlessly on deterministic `local-hash-256` L2-normalized hybrid cosine + lexical search (`< 5 ms`).
 
 ---
 

@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from api.routes import dashboard, data_studio, entities, matching, overrides, sql_console
+from api.routes import ai, dashboard, data_studio, entities, matching, overrides, sql_console
 from core.config import DB_PATH, FRONTEND_DIST_DIR
 from db.database import ensure_seeded
 
@@ -47,6 +47,7 @@ app.include_router(matching.router)
 app.include_router(entities.router)
 app.include_router(sql_console.router)
 app.include_router(overrides.router)
+app.include_router(ai.router)
 
 
 @app.get("/api/health")

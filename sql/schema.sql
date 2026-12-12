@@ -106,6 +106,22 @@ CREATE INDEX idx_opening_kind       ON opening(kind);
 CREATE INDEX idx_algo_run_kind_alg  ON algo_run(kind, algorithm, run_id);
 CREATE INDEX idx_dql_issue          ON data_quality_log(issue);
 
+-- Vector database table storing chunked semantic embeddings inside SQLite (portable to pgvector).
+CREATE TABLE IF NOT EXISTS rag_chunks (
+    chunk_id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    namespace       TEXT    NOT NULL CHECK (namespace IN ('student', 'opening', 'etl_audit', 'algorithm_run', 'knowledge')),
+    ref_id          TEXT    NOT NULL,
+    title           TEXT    NOT NULL,
+    content         TEXT    NOT NULL,
+    metadata_json   TEXT    NOT NULL DEFAULT '{}',
+    embedding_model TEXT    NOT NULL,
+    embedding_dim   INTEGER NOT NULL CHECK (embedding_dim > 0),
+    embedding_blob  BLOB    NOT NULL,
+    updated_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (namespace, ref_id)
+);
+CREATE INDEX IF NOT EXISTS idx_rag_namespace ON rag_chunks(namespace);
+
 -- Trigger 1: Reject any INSERT into allocation that exceeds the target opening's capacity.
 CREATE TRIGGER trg_capacity BEFORE INSERT ON allocation
 BEGIN

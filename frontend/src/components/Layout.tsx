@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   BarChart3,
+  Bot,
   Briefcase,
   Database,
   FileSpreadsheet,
@@ -22,6 +23,7 @@ export type PageId =
   | "matching-lab"
   | "compare"
   | "data-studio"
+  | "ai-hub"
   | "students"
   | "openings"
   | "sql-console"
@@ -41,6 +43,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "matching-lab", label: "Matching Lab", hint: "Bipartite graph and Ford-Fulkerson augmenting path stepper", icon: GitBranch, section: "Workspace" },
   { id: "compare", label: "Compare", hint: "Algorithm comparison matrix and scalability benchmark", icon: BarChart3, section: "Workspace" },
   { id: "data-studio", label: "Data Studio", hint: "Ingest raw CSV/JSON or online datasets and inspect repairs", icon: Database, section: "Workspace" },
+  { id: "ai-hub", label: "AI & Intelligence", hint: "Pipeline bottleneck intelligence, RAG vector DB, and placement advisor", icon: Bot, section: "Workspace" },
   { id: "students", label: "Student View", hint: "Student eligibility, preferences, and seat outcomes", icon: GraduationCap, section: "Directory" },
   { id: "openings", label: "Opening View", hint: "Company and project openings with score-ranked applicants", icon: Briefcase, section: "Directory" },
   { id: "sql-console", label: "SQL Console", hint: "Read-only SQL console and 10 prepared report queries", icon: Terminal, section: "Administration" },
@@ -189,6 +192,16 @@ export function Layout({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {activePage !== "ai-hub" && (
+              <button
+                type="button"
+                onClick={() => onNavigate("ai-hub")}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <Bot className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300" />
+                <span className="hidden sm:inline">Ask AI</span>
+              </button>
+            )}
             <CategorySwitch value={category} onChange={onCategoryChange} />
             <button
               type="button"

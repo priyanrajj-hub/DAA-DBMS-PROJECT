@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Layout, type PageId } from "./components/Layout";
 import { ToastProvider } from "./components/Toast";
+import { AiIntelligencePage } from "./pages/AiIntelligencePage";
 import { ComparePage } from "./pages/ComparePage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DataStudioPage } from "./pages/DataStudioPage";
@@ -73,6 +74,19 @@ export function App() {
           {page === "compare" && <ComparePage category={category} />}
           {page === "data-studio" && (
             <DataStudioPage onDataReloaded={() => setDataVersion((v) => v + 1)} />
+          )}
+          {page === "ai-hub" && (
+            <AiIntelligencePage
+              category={category}
+              onSelectStudent={(sid) => {
+                setSelectedStudentId(sid);
+                setPage("students");
+              }}
+              onSelectOpening={(oid) => {
+                setSelectedOpeningId(oid);
+                setPage("openings");
+              }}
+            />
           )}
           {page === "students" && (
             <StudentViewPage category={category} initialStudentId={selectedStudentId} />

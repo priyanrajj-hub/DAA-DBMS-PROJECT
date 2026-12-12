@@ -161,5 +161,16 @@ def ensure_seeded(db_path: Path | str = DB_PATH, raw_dir: Path = RAW_DIR) -> Non
         conn, _ = run_etl(db_path=db_path, raw_dir=raw_dir)
         try:
             run_all_algorithms_and_persist(conn)
+            from core.ai.vector_store import ensure_rag_populated
+
+            ensure_rag_populated(conn, prefer_neural=False)
+        finally:
+            conn.close()
+    else:
+        conn = get_connection(db_path)
+        try:
+            from core.ai.vector_store import ensure_rag_populated
+
+            ensure_rag_populated(conn, prefer_neural=False)
         finally:
             conn.close()

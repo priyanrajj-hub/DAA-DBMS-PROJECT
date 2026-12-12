@@ -2,7 +2,18 @@
 import os
 from pathlib import Path
 
+try:
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover
+    load_dotenv = None
+
 ROOT_DIR = Path(__file__).resolve().parent.parent
+
+if load_dotenv is not None:
+    # Load base .env then .env.local without overriding explicit process environment variables.
+    load_dotenv(ROOT_DIR / ".env", override=False)
+    load_dotenv(ROOT_DIR / ".env.local", override=False)
+
 BUNDLED_DATA_DIR = ROOT_DIR / "data"
 BUNDLED_RAW_DIR = BUNDLED_DATA_DIR / "raw"
 SQL_DIR = ROOT_DIR / "sql"
@@ -10,6 +21,14 @@ RESULTS_DIR = ROOT_DIR / "results"
 FRONTEND_DIST_DIR = ROOT_DIR / "frontend" / "dist"
 
 IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+
+# AI / RAG Vector DB defaults (keys always read from env at runtime, never committed).
+RAG_EMBED_DIM = 256
+GEMINI_CHAT_MODEL = os.environ.get("ALLOC_GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite")
+GEMINI_PRO_MODEL = os.environ.get("ALLOC_GEMINI_PRO_MODEL", "gemini-3.5-flash")
+GEMINI_EMBED_MODEL = os.environ.get("ALLOC_GEMINI_EMBED_MODEL", "gemini-embedding-001")
+OPENAI_CHAT_MODEL = os.environ.get("ALLOC_OPENAI_CHAT_MODEL", "gpt-4o-mini")
+OPENAI_EMBED_MODEL = os.environ.get("ALLOC_OPENAI_EMBED_MODEL", "text-embedding-3-small")
 
 # On Vercel Serverless Functions, the deployment directory is read-only; /tmp is writable.
 if IS_VERCEL:
