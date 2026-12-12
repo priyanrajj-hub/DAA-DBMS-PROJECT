@@ -1,14 +1,16 @@
 """Manual override endpoints (guarded by SQLite capacity triggers) and CSV/report exports."""
 import csv
 import io
+import json
 import sqlite3
 
-from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, StreamingResponse
 
-from api.schemas import ManualOverrideRequest, OfferStatusRequest
+from api.schemas import ManualOverrideRequest, OfferStatusRequest, WaitlistPromoteRequest
 from core.algorithms.evaluator import evaluate
 from core.config import KINDS
+from core.security import record_audit, require_admin_if_locked, sanitize_csv_cell
 from db.database import ensure_operational_schema, get_connection, load_instance_from_db
 
 router = APIRouter(prefix="/api", tags=["overrides-and-export"])
@@ -77,10 +79,12 @@ def get_override_context(
 
 
 @router.post("/overrides/move")
-def manual_override_move(payload: ManualOverrideRequest):
+def manual_override_move(payload: ManualOverrideRequest, request: Request):
     """Move or unassign a student in a run. DB trigger trg_capacity/trg_capacity_update enforces capacity."""
     conn = get_connection()
     try:
+        ensure_operational_schema(conn)
+        actor = require_admin_if_locked(request, conn)
         run_row = conn.execute("SELECT * FROM algo_run WHERE run_id = ?", (payload.run_id,)).fetchone()
         if not run_row:
             raise HTTPException(status_code=404, detail=f"Run {payload.run_id} not found.")
@@ -166,6 +170,14 @@ def manual_override_move(payload: ManualOverrideRequest):
                 payload.run_id,
             ),
         )
+        record_audit(
+            conn,
+            "MANUAL_OVERRIDE_UNASSIGN" if payload.target_opening_id is None else "MANUAL_OVERRIDE_MOVE",
+            "allocation",
+            f"run:{payload.run_id}:student:{payload.student_id}",
+            {"student_id": payload.student_id, "target_opening_id": payload.target_opening_id, "message": action_msg},
+            actor=actor,
+        )
         conn.commit()
         updated_run = dict(conn.execute("SELECT * FROM algo_run WHERE run_id = ?", (payload.run_id,)).fetchone())
         return {
@@ -178,11 +190,12 @@ def manual_override_move(payload: ManualOverrideRequest):
 
 
 @router.post("/overrides/offer-status")
-def update_offer_status(payload: OfferStatusRequest):
+def update_offer_status(payload: OfferStatusRequest, request: Request):
     """Record student offer acceptance status (PENDING / ACCEPTED / DECLINED / HOLD) for a seated allocation."""
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
+        actor = require_admin_if_locked(request, conn)
         row = conn.execute(
             "SELECT * FROM allocation WHERE run_id = ? AND student_id = ?",
             (payload.run_id, payload.student_id),
@@ -200,12 +213,149 @@ def update_offer_status(payload: OfferStatusRequest):
             """,
             (payload.offer_status, payload.run_id, payload.student_id),
         )
+        record_audit(
+            conn,
+            "UPDATE_OFFER_STATUS",
+            "allocation",
+            f"run:{payload.run_id}:student:{payload.student_id}",
+            {"old_status": row["offer_status"], "new_status": payload.offer_status},
+            actor=actor,
+        )
         conn.commit()
         return {
             "status": "ok",
             "run_id": payload.run_id,
             "student_id": payload.student_id,
             "offer_status": payload.offer_status,
+        }
+    finally:
+        conn.close()
+
+
+@router.post("/overrides/promote-waitlist")
+def promote_waitlist_from_declined(payload: WaitlistPromoteRequest, request: Request):
+    """Free seats held by DECLINED offers and backfill vacant capacity from highest-scoring eligible unplaced applicants."""
+    conn = get_connection()
+    try:
+        ensure_operational_schema(conn)
+        actor = require_admin_if_locked(request, conn)
+        run_row = conn.execute(
+            "SELECT * FROM v_latest_algo_run WHERE kind = ? AND algorithm = ?",
+            (payload.kind, payload.algorithm),
+        ).fetchone()
+        if not run_row:
+            raise HTTPException(status_code=404, detail=f"No run found for {payload.algorithm} ({payload.kind}).")
+        run_id = int(run_row["run_id"])
+
+        declined_rows = conn.execute(
+            """
+            SELECT a.student_id, a.opening_id, s.roll_no, s.name, o.org_name
+            FROM allocation a
+            JOIN student s ON s.student_id = a.student_id
+            JOIN opening o ON o.opening_id = a.opening_id
+            WHERE a.run_id = ? AND a.offer_status = 'DECLINED'
+            """,
+            (run_id,),
+        ).fetchall()
+
+        freed_list = [dict(r) for r in declined_rows]
+        if declined_rows:
+            conn.executemany(
+                "DELETE FROM allocation WHERE run_id = ? AND student_id = ?",
+                [(run_id, r["student_id"]) for r in declined_rows],
+            )
+
+        declined_sids = {int(r["student_id"]) for r in declined_rows}
+        # Re-query live open vacancies (could also fill existing open seats alongside freed ones).
+        openings_vacant = conn.execute(
+            """
+            SELECT o.opening_id, o.org_name, o.capacity,
+                   (o.capacity - COUNT(a.student_id)) AS vacant
+            FROM opening o
+            LEFT JOIN allocation a ON a.opening_id = o.opening_id AND a.run_id = ?
+            WHERE o.kind = ?
+            GROUP BY o.opening_id
+            HAVING vacant > 0
+            ORDER BY vacant DESC, o.org_name
+            """,
+            (run_id, payload.kind),
+        ).fetchall()
+
+        promotions: list[dict[str, object]] = []
+        seated_now = {
+            int(r["student_id"])
+            for r in conn.execute("SELECT student_id FROM allocation WHERE run_id = ?", (run_id,)).fetchall()
+        } | declined_sids
+
+        for op in openings_vacant:
+            oid = int(op["opening_id"])
+            vacant_slots = int(op["vacant"])
+            candidates = conn.execute(
+                """
+                SELECT e.student_id, e.score, e.pref_rank, s.roll_no, s.name
+                FROM v_candidate_edges e
+                JOIN student s ON s.student_id = e.student_id
+                WHERE e.opening_id = ? AND e.kind = ?
+                ORDER BY e.score DESC, e.pref_rank ASC, s.cgpa DESC
+                """,
+                (oid, payload.kind),
+            ).fetchall()
+
+            for cand in candidates:
+                if vacant_slots <= 0:
+                    break
+                sid = int(cand["student_id"])
+                if sid in seated_now:
+                    continue
+                try:
+                    conn.execute(
+                        "INSERT INTO allocation(run_id, student_id, opening_id, is_manual_override, offer_status) "
+                        "VALUES (?, ?, ?, 1, 'PENDING')",
+                        (run_id, sid, oid),
+                    )
+                    seated_now.add(sid)
+                    vacant_slots -= 1
+                    promotions.append({
+                        "student_id": sid,
+                        "roll_no": cand["roll_no"],
+                        "name": cand["name"],
+                        "opening_id": oid,
+                        "org_name": op["org_name"],
+                        "score": cand["score"],
+                        "pref_rank": cand["pref_rank"],
+                    })
+                except sqlite3.IntegrityError:
+                    break
+
+        # Refresh algo_run aggregate metrics cleanly
+        inst = load_instance_from_db(conn, payload.kind)
+        curr_rows = conn.execute(
+            "SELECT student_id, opening_id FROM allocation WHERE run_id = ?",
+            (run_id,),
+        ).fetchall()
+        assign = {r["student_id"]: r["opening_id"] for r in curr_rows}
+        eligible_assign = {sid: oid for sid, oid in assign.items() if (sid, oid) in inst.rank}
+        metrics = evaluate(inst, eligible_assign)
+        conn.execute(
+            "UPDATE algo_run SET matched = ?, avg_rank = ?, top_choice = ?, blocking_pairs = ? WHERE run_id = ?",
+            (len(assign), metrics["avg_rank"], metrics["top_choice"], metrics["blocking_pairs"], run_id),
+        )
+        record_audit(
+            conn,
+            "WAITLIST_BACKFILL",
+            "algo_run",
+            run_id,
+            {"freed_declined": len(freed_list), "promoted": len(promotions)},
+            actor=actor,
+        )
+        conn.commit()
+        return {
+            "status": "ok",
+            "run_id": run_id,
+            "freed_declined": len(freed_list),
+            "promoted_count": len(promotions),
+            "freed": freed_list,
+            "promotions": promotions,
         }
     finally:
         conn.close()
@@ -256,9 +406,18 @@ def export_opening_shortlist_csv(
             seated = "Yes" if sid in seated_map else "No"
             status = seated_map.get(sid, "-")
             writer.writerow([
-                op["org_name"], op["kind"], r["score"], r["pref_rank"], r["roll_no"],
-                r["name"], r["branch"], r["cgpa"], r["backlogs"],
-                f"{r['skills_matched']}/{r['skills_required']}", seated, status,
+                sanitize_csv_cell(op["org_name"]),
+                sanitize_csv_cell(op["kind"]),
+                r["score"],
+                r["pref_rank"],
+                sanitize_csv_cell(r["roll_no"]),
+                sanitize_csv_cell(r["name"]),
+                sanitize_csv_cell(r["branch"]),
+                r["cgpa"],
+                r["backlogs"],
+                f"{r['skills_matched']}/{r['skills_required']}",
+                seated,
+                sanitize_csv_cell(status),
             ])
 
         safe_slug = "".join(ch.lower() if ch.isalnum() else "_" for ch in op["org_name"]).strip("_")
@@ -307,13 +466,46 @@ def export_allocations_csv(
             "Category", "Organization / Guide", "Title / Role", "Preference Rank", "Offer Status", "Manual Override",
         ])
         for r in rows:
-            writer.writerow(list(r))
+            writer.writerow([sanitize_csv_cell(v) for v in list(r)])
 
         filename = f"allociq_{kind.lower()}_{algorithm}.csv"
         return StreamingResponse(
             iter([buf.getvalue()]),
             media_type="text/csv",
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+    finally:
+        conn.close()
+
+
+@router.get("/export/snapshot.json")
+def export_college_snapshot():
+    """Download complete normalized placement drive snapshot JSON (excluding PIN/HMAC secrets) for archival."""
+    conn = get_connection()
+    try:
+        ensure_operational_schema(conn)
+        inst = dict(
+            conn.execute(
+                """
+                SELECT institution_id, college_name, college_short, coordinator_name,
+                       coordinator_email, academic_cycle, gpa_scale, one_offer_policy,
+                       admin_lock_enabled, updated_at
+                FROM institution_config WHERE institution_id = 1
+                """
+            ).fetchone()
+        )
+        snapshot = {
+            "schema_version": "1.0",
+            "institution": inst,
+            "students": [dict(r) for r in conn.execute("SELECT * FROM student ORDER BY roll_no").fetchall()],
+            "openings": [dict(r) for r in conn.execute("SELECT * FROM opening ORDER BY kind, org_name").fetchall()],
+            "algo_runs": [dict(r) for r in conn.execute("SELECT * FROM v_algo_comparison").fetchall()],
+            "allocations": [dict(r) for r in conn.execute("SELECT * FROM v_final_allocation ORDER BY kind, org_name, roll_no").fetchall()],
+            "audit_log": [dict(r) for r in conn.execute("SELECT * FROM audit_log ORDER BY audit_id DESC LIMIT 500").fetchall()],
+        }
+        return JSONResponse(
+            content=snapshot,
+            headers={"Content-Disposition": 'attachment; filename="allociq_drive_snapshot.json"'},
         )
     finally:
         conn.close()
@@ -330,7 +522,16 @@ def get_export_report_data(
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
-        inst_row = dict(conn.execute("SELECT * FROM institution_config WHERE institution_id = 1").fetchone())
+        inst_row = dict(
+            conn.execute(
+                """
+                SELECT institution_id, college_name, college_short, coordinator_name,
+                       coordinator_email, academic_cycle, gpa_scale, one_offer_policy,
+                       admin_lock_enabled, updated_at
+                FROM institution_config WHERE institution_id = 1
+                """
+            ).fetchone()
+        )
         total_students = conn.execute("SELECT COUNT(*) FROM student").fetchone()[0]
         total_openings = conn.execute("SELECT COUNT(*) FROM opening").fetchone()[0]
         total_seats = conn.execute("SELECT COALESCE(SUM(capacity), 0) FROM opening").fetchone()[0]

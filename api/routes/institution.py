@@ -1,10 +1,11 @@
 """Institution profile, multi-college campus presets, and placement policy configuration routes."""
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from api.schemas import CollegePresetRequest, InstitutionUpdateRequest
 from core.config import DB_PATH, RAW_DIR
+from core.security import record_audit, require_admin_if_locked
 from db.database import (
     ensure_operational_schema,
     get_connection,
@@ -54,7 +55,17 @@ COLLEGE_PRESETS: list[dict[str, Any]] = [
 
 def _get_institution_payload(conn) -> dict[str, Any]:
     ensure_operational_schema(conn)
-    row = dict(conn.execute("SELECT * FROM institution_config WHERE institution_id = 1").fetchone())
+    # Explicitly select non-secret columns so admin_pin_hash / admin_hmac_secret are never returned.
+    row = dict(
+        conn.execute(
+            """
+            SELECT institution_id, college_name, college_short, coordinator_name,
+                   coordinator_email, academic_cycle, gpa_scale, one_offer_policy,
+                   admin_lock_enabled, updated_at
+            FROM institution_config WHERE institution_id = 1
+            """
+        ).fetchone()
+    )
     students_cnt = conn.execute("SELECT COUNT(*) FROM student").fetchone()[0]
     openings_cnt = conn.execute("SELECT COUNT(*) FROM opening").fetchone()[0]
     seats_cnt = conn.execute("SELECT COALESCE(SUM(capacity), 0) FROM opening").fetchone()[0]
@@ -96,12 +107,13 @@ def get_institution():
 
 
 @router.put("")
-def update_institution(payload: InstitutionUpdateRequest):
+def update_institution(payload: InstitutionUpdateRequest, request: Request):
     """Update college identity, coordinator ('Sir') name/email, cycle, and policy rules."""
     gpa_scale = payload.gpa_scale if payload.gpa_scale in (4.0, 10.0, 100.0) else 10.0
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
+        actor = require_admin_if_locked(request, conn)
         conn.execute(
             """
             UPDATE institution_config
@@ -125,6 +137,14 @@ def update_institution(payload: InstitutionUpdateRequest):
                 payload.one_offer_policy,
             ),
         )
+        record_audit(
+            conn,
+            "UPDATE_INSTITUTION",
+            "institution_config",
+            1,
+            {"college_name": payload.college_name.strip(), "academic_cycle": payload.academic_cycle.strip()},
+            actor=actor,
+        )
         conn.commit()
         return _get_institution_payload(conn)
     finally:
@@ -132,8 +152,15 @@ def update_institution(payload: InstitutionUpdateRequest):
 
 
 @router.post("/apply-preset")
-def apply_college_preset(payload: CollegePresetRequest):
+def apply_college_preset(payload: CollegePresetRequest, request: Request):
     """Switch active college preset (regenerating cohort cleanly and preserving optional custom names)."""
+    conn_check = get_connection()
+    try:
+        ensure_operational_schema(conn_check)
+        actor = require_admin_if_locked(request, conn_check)
+    finally:
+        conn_check.close()
+
     preset = next((p for p in COLLEGE_PRESETS if p["id"] == payload.preset_id), COLLEGE_PRESETS[0])
     write_raw_dataset(raw_dir=RAW_DIR, n_students=preset["n_students"], seed=preset["seed"])
     conn, _ = run_etl(db_path=DB_PATH, raw_dir=RAW_DIR)
@@ -161,6 +188,14 @@ def apply_college_preset(payload: CollegePresetRequest):
             ),
         )
         run_all_algorithms_and_persist(conn)
+        record_audit(
+            conn,
+            "APPLY_COLLEGE_PRESET",
+            "institution_config",
+            preset["id"],
+            {"college_name": college_name, "students": preset["n_students"]},
+            actor=actor,
+        )
         conn.commit()
         return _get_institution_payload(conn)
     finally:

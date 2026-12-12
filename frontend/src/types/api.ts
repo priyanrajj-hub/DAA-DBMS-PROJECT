@@ -626,3 +626,62 @@ export interface AiChatResponse {
   rag: RagSearchResponse;
   sql_traces: SqlTraceItem[];
 }
+
+export interface SecurityStatus {
+  lock_enabled: boolean;
+  is_unlocked: boolean;
+  audit_count: number;
+}
+
+export interface AuditLogItem {
+  audit_id: number;
+  actor: string;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  detail_json: string;
+  created_at: string;
+}
+
+export interface AuditLogResponse {
+  total: number;
+  summary: Record<string, number>;
+  logs: AuditLogItem[];
+}
+
+export interface ReadinessCheckItem {
+  id: string;
+  label: string;
+  status: "pass" | "warn" | "info";
+  detail: string;
+}
+
+export interface ReadinessResponse {
+  lock_enabled: boolean;
+  is_unlocked: boolean;
+  triggers: string[];
+  metrics: {
+    imputed_cgpa_students: number;
+    zero_skill_students: number;
+    declined_offers: number;
+    underfilled_openings: number;
+  };
+  checks: ReadinessCheckItem[];
+}
+
+export interface WaitlistPromoteResponse {
+  status: string;
+  run_id: number;
+  freed_declined: number;
+  promoted_count: number;
+  freed: { student_id: number; roll_no: string; name: string; org_name: string }[];
+  promotions: {
+    student_id: number;
+    roll_no: string;
+    name: string;
+    opening_id: number;
+    org_name: string;
+    score: number;
+    pref_rank: number;
+  }[];
+}

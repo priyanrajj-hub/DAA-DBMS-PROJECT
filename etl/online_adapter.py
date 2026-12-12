@@ -3,10 +3,12 @@ import csv
 import io
 import json
 import random
-import urllib.request
 from typing import Any
 
+import httpx
+
 from core.config import BUNDLED_RAW_DIR
+from core.security import MAX_CSV_UPLOAD_BYTES, validate_safe_external_url
 from etl.generator import INTERNSHIP_ORGS, PLACEMENT_COMPANIES, PROJECT_GUIDES, generate_openings
 
 KAGGLE_GITHUB_URL = (
@@ -39,13 +41,24 @@ _FIRST_F = ["Ananya", "Diya", "Meera", "Priya", "Sneha", "Kavya", "Divya", "Hari
 _LAST = ["Sharma", "Iyer", "Nair", "Reddy", "Kumar", "Menon", "Pillai", "Patel", "Krishnan", "Verma"]
 
 
-def _http_get_text(url: str, timeout: int = 15) -> str:
-    if not (url.startswith("https://") or url.startswith("http://")):
-        raise ValueError("URL must start with http:// or https://")
-    req = urllib.request.Request(url, headers={"User-Agent": "AllocIQ-ETL/1.0"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        raw = resp.read()
-    return raw.decode("utf-8-sig")
+def _http_get_text(url: str, timeout: int = 15, max_bytes: int = MAX_CSV_UPLOAD_BYTES) -> str:
+    """Fetch remote CSV/JSON strictly over validated public HTTPS URLs with SSRF & size checks."""
+    safe_url = validate_safe_external_url(url, allow_http=False)
+    current_url = safe_url
+    with httpx.Client(timeout=float(timeout), follow_redirects=False) as client:
+        for _ in range(4):
+            resp = client.get(current_url, headers={"User-Agent": "AllocIQ-ETL/1.0"})
+            if resp.status_code in (301, 302, 303, 307, 308):
+                loc = resp.headers.get("location", "")
+                if not loc:
+                    raise ValueError("Redirect missing Location header.")
+                current_url = validate_safe_external_url(loc, allow_http=False)
+                continue
+            resp.raise_for_status()
+            if len(resp.content) > max_bytes:
+                raise ValueError(f"Remote dataset exceeds maximum allowed size ({max_bytes // (1024 * 1024)} MB).")
+            return resp.content.decode("utf-8-sig")
+    raise ValueError("Too many HTTP redirects while fetching external dataset.")
 
 
 def adapt_kaggle_csv_to_students_csv(csv_text: str) -> str:

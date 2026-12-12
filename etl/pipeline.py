@@ -460,19 +460,28 @@ def run_etl(
     cleaned = _clean_payload(student_rows, openings_raw)
 
     saved_inst_row: dict[str, Any] | None = None
+    saved_audits: list[tuple[Any, ...]] = []
     if db_path.exists():
         try:
             old_conn = sqlite3.connect(str(db_path))
             old_conn.row_factory = sqlite3.Row
             row = old_conn.execute(
-                "SELECT college_name, college_short, coordinator_name, coordinator_email, academic_cycle, gpa_scale, one_offer_policy "
+                "SELECT college_name, college_short, coordinator_name, coordinator_email, "
+                "academic_cycle, gpa_scale, one_offer_policy, admin_lock_enabled, admin_pin_hash, admin_hmac_secret "
                 "FROM institution_config WHERE institution_id = 1"
             ).fetchone()
             if row:
                 saved_inst_row = dict(row)
+            saved_audits = [
+                (r["actor"], r["action"], r["entity_type"], r["entity_id"], r["detail_json"], r["created_at"])
+                for r in old_conn.execute(
+                    "SELECT actor, action, entity_type, entity_id, detail_json, created_at FROM audit_log ORDER BY audit_id"
+                ).fetchall()
+            ]
             old_conn.close()
         except sqlite3.Error:
             saved_inst_row = None
+            saved_audits = []
         db_path.unlink()
 
     conn = sqlite3.connect(str(db_path))
@@ -486,7 +495,9 @@ def run_etl(
             """
             UPDATE institution_config
                SET college_name = ?, college_short = ?, coordinator_name = ?, coordinator_email = ?,
-                   academic_cycle = ?, gpa_scale = ?, one_offer_policy = ?, updated_at = datetime('now')
+                   academic_cycle = ?, gpa_scale = ?, one_offer_policy = ?,
+                   admin_lock_enabled = ?, admin_pin_hash = ?, admin_hmac_secret = ?,
+                   updated_at = datetime('now')
              WHERE institution_id = 1
             """,
             (
@@ -497,7 +508,15 @@ def run_etl(
                 saved_inst_row["academic_cycle"],
                 saved_inst_row["gpa_scale"],
                 saved_inst_row["one_offer_policy"],
+                saved_inst_row.get("admin_lock_enabled", 0),
+                saved_inst_row.get("admin_pin_hash"),
+                saved_inst_row.get("admin_hmac_secret"),
             ),
+        )
+    if saved_audits:
+        conn.executemany(
+            "INSERT INTO audit_log(actor, action, entity_type, entity_id, detail_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            saved_audits,
         )
 
     skill_id_map: dict[str, int] = {}

@@ -3,6 +3,7 @@ import type {
   AiChatResponse,
   AiProviderChoice,
   AlgorithmName,
+  AuditLogResponse,
   BenchmarkRow,
   CategoryKind,
   CompareResponse,
@@ -21,12 +22,42 @@ import type {
   RagNamespace,
   RagSearchResponse,
   RagStatus,
+  ReadinessResponse,
+  SecurityStatus,
   StudentDetailResponse,
   StudentSummary,
+  WaitlistPromoteResponse,
 } from "../types/api";
 
+const ADMIN_TOKEN_KEY = "allociq_admin_token";
+
+export function setStoredAdminToken(token: string | null): void {
+  try {
+    if (token) {
+      sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
+    } else {
+      sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    }
+  } catch {
+    // Ignore restricted storage contexts
+  }
+}
+
+export function getStoredAdminToken(): string | null {
+  try {
+    return sessionStorage.getItem(ADMIN_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const token = getStoredAdminToken();
+  const headers = new Headers(init?.headers || {});
+  if (token) {
+    headers.set("X-Admin-Token", token);
+  }
+  const res = await fetch(url, { ...init, headers });
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
     try {
@@ -324,4 +355,59 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
+
+  promoteWaitlist: (kind: CategoryKind, algorithm: AlgorithmName) =>
+    request<WaitlistPromoteResponse>("/api/overrides/promote-waitlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, algorithm }),
+    }),
+
+  getSecurityStatus: () => request<SecurityStatus>("/api/security/status"),
+
+  enableOfficerLock: async (pin: string) => {
+    const res = await request<SecurityStatus & { status: string; token: string }>(
+      "/api/security/enable-lock",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      }
+    );
+    setStoredAdminToken(res.token);
+    return res;
+  },
+
+  unlockOfficer: async (pin: string) => {
+    const res = await request<SecurityStatus & { status: string; token: string }>(
+      "/api/security/unlock",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      }
+    );
+    setStoredAdminToken(res.token);
+    return res;
+  },
+
+  lockOfficer: async () => {
+    const res = await request<SecurityStatus & { status: string }>("/api/security/lock", {
+      method: "POST",
+    });
+    setStoredAdminToken(null);
+    return res;
+  },
+
+  disableOfficerLock: async () => {
+    const res = await request<SecurityStatus & { status: string }>("/api/security/disable-lock", {
+      method: "POST",
+    });
+    setStoredAdminToken(null);
+    return res;
+  },
+
+  getAuditLog: () => request<AuditLogResponse>("/api/security/audit-log"),
+
+  getReadiness: () => request<ReadinessResponse>("/api/security/readiness"),
 };

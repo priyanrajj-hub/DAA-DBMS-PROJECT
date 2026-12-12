@@ -3,12 +3,18 @@ import csv
 import io
 import json
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
 
 from api.schemas import OnlineDatasetRequest
 from core.config import DB_PATH, RAW_DIR
-from db.database import get_connection, run_all_algorithms_and_persist
+from core.security import (
+    MAX_CSV_UPLOAD_BYTES,
+    MAX_JSON_UPLOAD_BYTES,
+    record_audit,
+    require_admin_if_locked,
+)
+from db.database import ensure_operational_schema, get_connection, run_all_algorithms_and_persist
 from etl.generator import write_raw_dataset
 from etl.online_adapter import ONLINE_PRESETS, fetch_online_inputs
 from etl.pipeline import preview_etl, run_etl
@@ -54,14 +60,24 @@ async def _read_optional_uploads(
     openings_json_data: list | str | None = None
 
     if students_file is not None:
-        raw_bytes = await students_file.read()
+        raw_bytes = await students_file.read(MAX_CSV_UPLOAD_BYTES + 1)
+        if len(raw_bytes) > MAX_CSV_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"students CSV exceeds maximum upload limit ({MAX_CSV_UPLOAD_BYTES // (1024 * 1024)} MB).",
+            )
         try:
             students_csv_text = raw_bytes.decode("utf-8-sig")
         except UnicodeDecodeError:
             students_csv_text = raw_bytes.decode("latin-1")
 
     if openings_file is not None:
-        raw_bytes = await openings_file.read()
+        raw_bytes = await openings_file.read(MAX_JSON_UPLOAD_BYTES + 1)
+        if len(raw_bytes) > MAX_JSON_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"openings JSON exceeds maximum upload limit ({MAX_JSON_UPLOAD_BYTES // (1024 * 1024)} MB).",
+            )
         try:
             parsed = json.loads(raw_bytes.decode("utf-8-sig"))
             if not isinstance(parsed, list):
@@ -92,10 +108,18 @@ async def preview_uploaded_data(
 
 @router.post("/clean-and-load")
 async def clean_and_load(
+    request: Request,
     students_file: UploadFile | None = File(default=None),
     openings_file: UploadFile | None = File(default=None),
 ):
     """Run ETL cleaning pipeline, load 3NF SQLite tables, and execute all 6 algorithms x 3 categories."""
+    conn_check = get_connection()
+    try:
+        ensure_operational_schema(conn_check)
+        actor = require_admin_if_locked(request, conn_check)
+    finally:
+        conn_check.close()
+
     students_csv_text, openings_json_data = await _read_optional_uploads(students_file, openings_file)
     try:
         conn, summary = run_etl(
@@ -107,6 +131,8 @@ async def clean_and_load(
         )
         try:
             runs = run_all_algorithms_and_persist(conn)
+            record_audit(conn, "ETL_CLEAN_AND_LOAD", "dataset", None, summary["stats"], actor=actor)
+            conn.commit()
         finally:
             conn.close()
         return {
@@ -121,12 +147,21 @@ async def clean_and_load(
 
 
 @router.post("/reset-synthetic")
-def reset_to_synthetic():
+def reset_to_synthetic(request: Request):
     """Regenerate seeded synthetic messy raw files, run ETL, and recompute all algorithm runs."""
+    conn_check = get_connection()
+    try:
+        ensure_operational_schema(conn_check)
+        actor = require_admin_if_locked(request, conn_check)
+    finally:
+        conn_check.close()
+
     write_raw_dataset(raw_dir=RAW_DIR, n_students=150, seed=42)
     conn, summary = run_etl(db_path=DB_PATH, raw_dir=RAW_DIR)
     try:
         runs = run_all_algorithms_and_persist(conn)
+        record_audit(conn, "ETL_RESET_SYNTHETIC", "dataset", "seed=42", summary["stats"], actor=actor)
+        conn.commit()
     finally:
         conn.close()
     return {
@@ -143,8 +178,18 @@ def get_online_presets():
 
 
 @router.post("/load-online")
-def load_online_dataset(payload: OnlineDatasetRequest):
+def load_online_dataset(payload: OnlineDatasetRequest, request: Request):
     """Fetch a real online CSV/JSON dataset from GitHub or a custom URL, clean via ETL, and load into DB."""
+    if not payload.preview_only:
+        conn_check = get_connection()
+        try:
+            ensure_operational_schema(conn_check)
+            actor = require_admin_if_locked(request, conn_check)
+        finally:
+            conn_check.close()
+    else:
+        actor = "preview"
+
     try:
         students_csv, openings_json, label = fetch_online_inputs(
             preset_id=payload.preset_id,
@@ -172,6 +217,8 @@ def load_online_dataset(payload: OnlineDatasetRequest):
         )
         try:
             runs = run_all_algorithms_and_persist(conn)
+            record_audit(conn, "ETL_LOAD_ONLINE", "dataset", label, summary["stats"], actor=actor)
+            conn.commit()
         finally:
             conn.close()
         return {

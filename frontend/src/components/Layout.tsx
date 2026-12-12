@@ -9,15 +9,18 @@ import {
   GitBranch,
   GraduationCap,
   LayoutDashboard,
+  Lock,
   Menu,
   Moon,
+  ShieldCheck,
   SlidersHorizontal,
   Sun,
   Terminal,
+  Unlock,
   X,
 } from "lucide-react";
 import { CategorySwitch } from "./UiPrimitives";
-import type { CategoryKind, InstitutionConfig } from "../types/api";
+import type { CategoryKind, InstitutionConfig, SecurityStatus } from "../types/api";
 
 export type PageId =
   | "dashboard"
@@ -29,6 +32,7 @@ export type PageId =
   | "openings"
   | "sql-console"
   | "overrides"
+  | "security"
   | "export";
 
 interface NavItem {
@@ -49,6 +53,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "openings", label: "Opening View", hint: "Company and project openings with score-ranked applicants", icon: Briefcase, section: "Directory" },
   { id: "sql-console", label: "SQL Console", hint: "Read-only SQL console and 10 prepared report queries", icon: Terminal, section: "Administration" },
   { id: "overrides", label: "Manual Override", hint: "Reassign seats under SQLite capacity triggers", icon: SlidersHorizontal, section: "Administration" },
+  { id: "security", label: "Security & Audit", hint: "Officer PIN lock, readiness audit, operational log & backups", icon: ShieldCheck, section: "Administration" },
   { id: "export", label: "Export", hint: "Download CSV rosters and printable executive report", icon: FileSpreadsheet, section: "Administration" },
 ];
 
@@ -61,6 +66,7 @@ export function Layout({
   onToggleTheme,
   institution,
   onOpenCollegeModal,
+  securityStatus,
   children,
 }: {
   activePage: PageId;
@@ -71,6 +77,7 @@ export function Layout({
   onToggleTheme: () => void;
   institution?: InstitutionConfig | null;
   onOpenCollegeModal?: () => void;
+  securityStatus?: SecurityStatus | null;
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -208,6 +215,26 @@ export function Layout({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {securityStatus?.lock_enabled && (
+              <button
+                type="button"
+                onClick={() => onNavigate("security")}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                  securityStatus.is_unlocked
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                    : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                }`}
+              >
+                {securityStatus.is_unlocked ? (
+                  <Unlock className="h-3.5 w-3.5" />
+                ) : (
+                  <Lock className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden sm:inline">
+                  {securityStatus.is_unlocked ? "Officer" : "Read-Only"}
+                </span>
+              </button>
+            )}
             {onOpenCollegeModal && (
               <button
                 type="button"

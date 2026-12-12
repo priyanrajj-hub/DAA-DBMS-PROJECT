@@ -11,9 +11,10 @@ import { ExportPage } from "./pages/ExportPage";
 import { ManualOverridePage } from "./pages/ManualOverridePage";
 import { MatchingLabPage } from "./pages/MatchingLabPage";
 import { OpeningViewPage } from "./pages/OpeningViewPage";
+import { SecurityAuditPage } from "./pages/SecurityAuditPage";
 import { SqlConsolePage } from "./pages/SqlConsolePage";
 import { StudentViewPage } from "./pages/StudentViewPage";
-import type { AlgorithmName, CategoryKind, InstitutionResponse } from "./types/api";
+import type { AlgorithmName, CategoryKind, InstitutionResponse, SecurityStatus } from "./types/api";
 
 export function App() {
   const [page, setPage] = useState<PageId>("dashboard");
@@ -27,12 +28,17 @@ export function App() {
   const [selectedOpeningId, setSelectedOpeningId] = useState<number | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
   const [institutionData, setInstitutionData] = useState<InstitutionResponse | null>(null);
+  const [securityStatus, setSecurityStatus] = useState<SecurityStatus | null>(null);
   const [collegeModalOpen, setCollegeModalOpen] = useState(false);
 
   const loadInstitution = useCallback(async () => {
     try {
-      const res = await api.getInstitution();
-      setInstitutionData(res);
+      const [instRes, secRes] = await Promise.all([
+        api.getInstitution(),
+        api.getSecurityStatus(),
+      ]);
+      setInstitutionData(instRes);
+      setSecurityStatus(secRes);
     } catch {
       // Non-fatal on boot; Layout uses sensible defaults until loaded.
     }
@@ -64,6 +70,7 @@ export function App() {
         onToggleTheme={() => setDarkMode((d) => !d)}
         institution={institutionData?.institution}
         onOpenCollegeModal={() => setCollegeModalOpen(true)}
+        securityStatus={securityStatus}
       >
         <div key={`${page}-${dataVersion}`}>
           {page === "dashboard" && (
@@ -136,6 +143,9 @@ export function App() {
               algorithm={algorithm}
               onAlgorithmChange={setAlgorithm}
             />
+          )}
+          {page === "security" && (
+            <SecurityAuditPage onSecurityChanged={setSecurityStatus} />
           )}
           {page === "export" && (
             <ExportPage algorithm={algorithm} onAlgorithmChange={setAlgorithm} />

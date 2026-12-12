@@ -101,10 +101,25 @@ CREATE TABLE IF NOT EXISTS institution_config (
     academic_cycle      TEXT    NOT NULL DEFAULT '2026–27 Placement Cycle',
     gpa_scale           REAL    NOT NULL DEFAULT 10.0 CHECK (gpa_scale IN (4.0, 10.0, 100.0)),
     one_offer_policy    TEXT    NOT NULL DEFAULT 'PER_CATEGORY' CHECK (one_offer_policy IN ('PER_CATEGORY', 'SINGLE_BEST_OFFER')),
+    admin_lock_enabled  INTEGER NOT NULL DEFAULT 0 CHECK (admin_lock_enabled IN (0, 1)),
+    admin_pin_hash      TEXT,
+    admin_hmac_secret   TEXT,
     updated_at          TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
 INSERT OR IGNORE INTO institution_config(institution_id) VALUES (1);
+
+-- Tamper-evident administrative audit log tracking overrides, ETL loads, capacity changes, and locks.
+CREATE TABLE IF NOT EXISTS audit_log (
+    audit_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor       TEXT    NOT NULL DEFAULT 'coordinator',
+    action      TEXT    NOT NULL,
+    entity_type TEXT    NOT NULL,
+    entity_id   TEXT,
+    detail_json TEXT    NOT NULL DEFAULT '{}',
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at DESC, audit_id DESC);
 
 -- Audit log of every repair performed by the ETL pipeline.
 CREATE TABLE data_quality_log (

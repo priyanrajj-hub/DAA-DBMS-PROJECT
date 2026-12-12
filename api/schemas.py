@@ -99,3 +99,15 @@ class OfferStatusRequest(BaseModel):
     run_id: int
     student_id: int
     offer_status: str = Field(..., pattern="^(PENDING|ACCEPTED|DECLINED|HOLD)$")
+
+
+class PinSetupRequest(BaseModel):
+    pin: str = Field(..., min_length=4, max_length=32)
+
+
+class WaitlistPromoteRequest(BaseModel):
+    kind: str = Field("PLACEMENT", pattern="^(PLACEMENT|INTERNSHIP|PROJECT)$")
+    algorithm: str = Field(
+        "MinCostMaxFlow",
+        pattern="^(Greedy|FordFulkerson|EdmondsKarp|Dinic|MinCostMaxFlow|GaleShapley)$",
+    )

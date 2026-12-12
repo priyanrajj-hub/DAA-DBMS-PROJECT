@@ -1,10 +1,11 @@
 """Student view and Opening view endpoints with full eligibility breakdown & company score ranking."""
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from api.schemas import CreateOpeningRequest, UpdateCapacityRequest
 from core.algorithms.evaluator import ALGORITHMS
 from core.config import KINDS
 from core.org_metadata import get_org_meta
+from core.security import record_audit, require_admin_if_locked
 from db.database import ensure_operational_schema, get_connection, run_all_algorithms_and_persist
 
 router = APIRouter(prefix="/api", tags=["entities"])
@@ -307,11 +308,12 @@ def get_opening_detail(
 
 
 @router.post("/openings")
-def create_opening(payload: CreateOpeningRequest):
+def create_opening(payload: CreateOpeningRequest, request: Request):
     """Add a new company, internship, or faculty project mid-drive and optionally re-solve allocations."""
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
+        actor = require_admin_if_locked(request, conn)
         org_clean = payload.org_name.strip()
         existing = conn.execute(
             "SELECT opening_id FROM opening WHERE LOWER(org_name) = LOWER(?) AND kind = ?",
@@ -371,6 +373,14 @@ def create_opening(payload: CreateOpeningRequest):
         if payload.rerun_matching:
             runs = run_all_algorithms_and_persist(conn)
             runs_updated = len(runs)
+        record_audit(
+            conn,
+            "CREATE_OPENING",
+            "opening",
+            oid,
+            {"org_name": org_clean, "kind": payload.kind, "capacity": payload.capacity},
+            actor=actor,
+        )
         conn.commit()
         return {
             "status": "ok",
@@ -384,11 +394,12 @@ def create_opening(payload: CreateOpeningRequest):
 
 
 @router.patch("/openings/{opening_id}/capacity")
-def update_opening_capacity(opening_id: int, payload: UpdateCapacityRequest):
+def update_opening_capacity(opening_id: int, payload: UpdateCapacityRequest, request: Request):
     """Update seat capacity for an opening mid-drive (protected against shrinking below filled seats)."""
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
+        actor = require_admin_if_locked(request, conn)
         op = conn.execute("SELECT * FROM opening WHERE opening_id = ?", (opening_id,)).fetchone()
         if not op:
             raise HTTPException(status_code=404, detail=f"Opening {opening_id} not found.")
@@ -412,6 +423,14 @@ def update_opening_capacity(opening_id: int, payload: UpdateCapacityRequest):
         if payload.rerun_matching:
             runs = run_all_algorithms_and_persist(conn)
             runs_updated = len(runs)
+        record_audit(
+            conn,
+            "UPDATE_CAPACITY",
+            "opening",
+            opening_id,
+            {"org_name": op["org_name"], "old_capacity": op["capacity"], "new_capacity": payload.capacity},
+            actor=actor,
+        )
         conn.commit()
         return {
             "status": "ok",

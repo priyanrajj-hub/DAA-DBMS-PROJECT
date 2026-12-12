@@ -1,5 +1,6 @@
 """SQLite connection management, read-only SQL authorizer, query loader, and first-run seeding."""
 import sqlite3
+import time
 from pathlib import Path
 from typing import Any
 
@@ -22,12 +23,18 @@ def _readonly_authorizer(action: int, arg1: str | None, arg2: str | None, db_nam
 
 
 def get_connection(db_path: Path | str = DB_PATH, read_only: bool = False) -> sqlite3.Connection:
-    """Open a SQLite connection (with strict authorizer when read_only=True)."""
+    """Open a SQLite connection (with strict authorizer and timeout guard when read_only=True)."""
     resolved = Path(db_path).resolve()
     if read_only:
         conn = sqlite3.connect(f"file:{resolved.as_posix()}?mode=ro", uri=True, check_same_thread=False)
         conn.row_factory = sqlite3.Row
         conn.set_authorizer(_readonly_authorizer)
+        deadline = time.monotonic() + 2.5
+
+        def _timeout_guard() -> int:
+            return 1 if time.monotonic() > deadline else 0
+
+        conn.set_progress_handler(_timeout_guard, 10000)
         return conn
 
     conn = sqlite3.connect(str(resolved), check_same_thread=False)
@@ -121,7 +128,7 @@ def run_all_algorithms_and_persist(conn: sqlite3.Connection) -> list[dict[str, A
 
 
 def ensure_operational_schema(conn: sqlite3.Connection) -> None:
-    """Idempotently migrate pre-existing SQLite DB files to include institution_config and offer_status."""
+    """Idempotently migrate pre-existing SQLite DB files to include institution_config, offer_status, and audit_log."""
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS institution_config (
@@ -133,11 +140,36 @@ def ensure_operational_schema(conn: sqlite3.Connection) -> None:
             academic_cycle      TEXT    NOT NULL DEFAULT '2026–27 Placement Cycle',
             gpa_scale           REAL    NOT NULL DEFAULT 10.0 CHECK (gpa_scale IN (4.0, 10.0, 100.0)),
             one_offer_policy    TEXT    NOT NULL DEFAULT 'PER_CATEGORY' CHECK (one_offer_policy IN ('PER_CATEGORY', 'SINGLE_BEST_OFFER')),
+            admin_lock_enabled  INTEGER NOT NULL DEFAULT 0 CHECK (admin_lock_enabled IN (0, 1)),
+            admin_pin_hash      TEXT,
+            admin_hmac_secret   TEXT,
             updated_at          TEXT    NOT NULL DEFAULT (datetime('now'))
         )
         """
     )
     conn.execute("INSERT OR IGNORE INTO institution_config(institution_id) VALUES (1)")
+    inst_cols = {r["name"] for r in conn.execute("PRAGMA table_info(institution_config)").fetchall()}
+    if "admin_lock_enabled" not in inst_cols:
+        conn.execute("ALTER TABLE institution_config ADD COLUMN admin_lock_enabled INTEGER NOT NULL DEFAULT 0")
+    if "admin_pin_hash" not in inst_cols:
+        conn.execute("ALTER TABLE institution_config ADD COLUMN admin_pin_hash TEXT")
+    if "admin_hmac_secret" not in inst_cols:
+        conn.execute("ALTER TABLE institution_config ADD COLUMN admin_hmac_secret TEXT")
+
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS audit_log (
+            audit_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+            actor       TEXT    NOT NULL DEFAULT 'coordinator',
+            action      TEXT    NOT NULL,
+            entity_type TEXT    NOT NULL,
+            entity_id   TEXT,
+            detail_json TEXT    NOT NULL DEFAULT '{}',
+            created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at DESC, audit_id DESC)")
 
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(allocation)").fetchall()}
     if "offer_status" not in cols:

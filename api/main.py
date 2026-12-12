@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from api.routes import ai, dashboard, data_studio, entities, institution, matching, overrides, sql_console
+from api.routes import ai, dashboard, data_studio, entities, institution, matching, overrides, security, sql_console
 from core.config import DB_PATH, FRONTEND_DIST_DIR
 from db.database import ensure_seeded
 
@@ -28,17 +28,24 @@ app = FastAPI(
 
 @app.middleware("http")
 async def ensure_db_ready(request: Request, call_next):
-    """Guarantee /tmp DB is initialized on serverless cold starts even without lifespan."""
+    """Guarantee /tmp DB is initialized on cold starts and attach security headers."""
     if not DB_PATH.exists():
         ensure_seeded()
-    return await call_next(request)
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.url.path.startswith("/api/security") or request.url.path.startswith("/api/ai"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Admin-Token"],
 )
 
 app.include_router(dashboard.router)
@@ -49,6 +56,7 @@ app.include_router(sql_console.router)
 app.include_router(overrides.router)
 app.include_router(ai.router)
 app.include_router(institution.router)
+app.include_router(security.router)
 
 
 @app.get("/api/health")

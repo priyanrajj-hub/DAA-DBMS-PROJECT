@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, ArrowRightLeft, ShieldCheck, UserMinus } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, RefreshCw, ShieldCheck, UserMinus } from "lucide-react";
 import { api } from "../api/client";
 import { CompanyLogo } from "../components/CompanyLogo";
 import { useToast } from "../components/Toast";
@@ -72,6 +72,24 @@ export function ManualOverridePage({
     }
   };
 
+  const handleBackfillWaitlist = async () => {
+    setSubmitting(true);
+    setTriggerError(null);
+    try {
+      const res = await api.promoteWaitlist(category, algorithm);
+      pushToast(
+        res.promoted_count > 0 || res.freed_declined > 0 ? "success" : "info",
+        "Waitlist Backfill Complete",
+        `Freed ${res.freed_declined} declined offer(s), promoted ${res.promoted_count} eligible student(s).`
+      );
+      await loadContext();
+    } catch (err) {
+      pushToast("error", "Waitlist Backfill Failed", err instanceof Error ? err.message : "Failed to backfill");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   if (loading) return <LoadingState label="Loading allocation state and DB triggers..." />;
   if (error || !context) return <ErrorState message={error ?? "Missing context"} onRetry={loadContext} />;
 
@@ -101,7 +119,18 @@ export function ManualOverridePage({
               Reassign students manually or test the SQLite capacity trigger by attempting to move a student into a full opening.
             </p>
           </div>
-          <AlgorithmSelect value={algorithm} onChange={onAlgorithmChange} id="override-algo" />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void handleBackfillWaitlist()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+            >
+              <RefreshCw className="h-3.5 w-3.5 text-emerald-600" />
+              Backfill Declined Seats
+            </button>
+            <AlgorithmSelect value={algorithm} onChange={onAlgorithmChange} id="override-algo" />
+          </div>
         </div>
 
         <div className="mt-5 grid gap-4 md:grid-cols-12">

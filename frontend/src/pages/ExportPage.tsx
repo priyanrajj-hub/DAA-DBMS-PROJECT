@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Download, FileSpreadsheet, Printer } from "lucide-react";
+import { Archive, Download, FileSpreadsheet, Printer } from "lucide-react";
 import { api } from "../api/client";
 import { AlgorithmSelect, Badge, Card, ErrorState, LoadingState } from "../components/UiPrimitives";
 import { CATEGORIES, type AlgorithmName } from "../types/api";
@@ -77,6 +77,14 @@ export function ExportPage({
                 Download {k} CSV
               </a>
             ))}
+            <a
+              href="/api/export/snapshot.json"
+              download
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+            >
+              <Archive className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300" />
+              Drive Backup JSON
+            </a>
           </div>
 
           {report.openings.length > 0 && (
