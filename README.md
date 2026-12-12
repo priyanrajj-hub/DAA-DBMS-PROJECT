@@ -1,6 +1,11 @@
 # AllocIQ — Bipartite Matching Placement & Allocation System
 
-> **Live Vercel App**: [`https://allociq.vercel.app`](https://allociq.vercel.app) *(protected by Vercel team SSO by default; disable Deployment Protection in Vercel Project Settings if public unauthenticated access is desired)*  
+[![Live App on Vercel](https://img.shields.io/badge/Live%20App-allociq.vercel.app-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://allociq.vercel.app)
+[![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](#architecture)
+[![React + TypeScript](https://img.shields.io/badge/Frontend-React%20%2B%20TypeScript-3178C6?style=for-the-badge&logo=react&logoColor=white)](#architecture)
+[![SQLite 3NF + Vector DB](https://img.shields.io/badge/Database-SQLite%203NF%20%2B%20Vector%20DB-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](#database-design-3nf-schema--er-diagram)
+
+> **Live Vercel App**: [`https://allociq.vercel.app`](https://allociq.vercel.app) *(team SSO protection is enabled by default on Vercel; sign in with Vercel or adjust Deployment Protection in Vercel Project Settings for public unauthenticated access)*  
 > **DBMS + DAA Course & Portfolio Project** · Full-stack college allocation engine assigning ~150 students across **Placements**, **Internships**, and **Faculty Projects** under seat capacities, multi-criteria eligibility rules, and two-sided preferences.
 
 AllocIQ ingests deliberately messy ("unstructured") student CSVs and opening JSONs—or **live real-world placement CSVs fetched directly from GitHub/URLs**—into a **3NF SQLite database** guarded by **capacity triggers**, enriches openings with **real company logos, domains, roles, locations, and CTC/stipend metadata**, indexes cohorts, openings, solver metrics, and ETL audit logs in an embedded **SQLite Vector DB (`rag_chunks`)**, models allocation as a **capacitated bipartite flow network** solved by **6 pure-Python algorithms** (zero `networkx` or `ortools` in core algorithms), and presents a clean **10-screen editorial React Flow workbench** featuring **Pipeline Intelligence** what-if simulations, a **RAG + Read-Only SQL Placement Advisor**, and a **step-through augmenting path visualizer**.
