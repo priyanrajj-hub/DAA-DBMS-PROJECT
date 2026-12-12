@@ -55,14 +55,13 @@ export function SqlConsolePage() {
 
   return (
     <div className="space-y-6">
-      {/* 10 Prepared Report Queries */}
       <Card className="p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+            <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
               10 Prepared Nested / Correlated SQL Report Queries
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               Click any query to load and execute it against <code className="font-mono">data/placement.db</code>
             </p>
           </div>
@@ -83,18 +82,16 @@ export function SqlConsolePage() {
                   setSql(q.sql);
                   void runSql(q.sql);
                 }}
-                className={`rounded-xl border p-2.5 text-left transition ${
+                className={`rounded-lg border p-2.5 text-left transition ${
                   active
-                    ? "border-indigo-500 bg-indigo-500/10"
-                    : "border-slate-200 hover:border-indigo-500/40 dark:border-slate-800"
+                    ? "border-zinc-900 bg-zinc-50 dark:border-zinc-200 dark:bg-zinc-900"
+                    : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-800"
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                    {q.id}
-                  </span>
-                </div>
-                <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-600 dark:text-slate-300">
+                <span className="font-mono text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                  {q.id}
+                </span>
+                <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-zinc-600 dark:text-zinc-400">
                   {q.title}
                 </p>
               </button>
@@ -104,14 +101,13 @@ export function SqlConsolePage() {
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* SQL Editor & Results */}
         <div className="space-y-4 lg:col-span-9">
           <Card className="p-4">
             <div className="mb-2 flex items-center justify-between">
-              <label htmlFor="sql-editor" className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              <label htmlFor="sql-editor" className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
                 Read-Only SELECT Console
               </label>
-              <span className="text-[11px] text-slate-400">Ctrl+Enter / Cmd+Enter to run</span>
+              <span className="text-[11px] text-zinc-400">Ctrl+Enter / Cmd+Enter to run</span>
             </div>
             <textarea
               id="sql-editor"
@@ -128,7 +124,7 @@ export function SqlConsolePage() {
               }}
               rows={7}
               spellCheck={false}
-              className="w-full rounded-xl border border-slate-200 bg-slate-950 p-3.5 font-mono text-xs leading-relaxed text-emerald-300 focus:border-indigo-500 focus:outline-none dark:border-slate-700"
+              className="w-full rounded-lg border border-zinc-200 bg-zinc-950 p-3.5 font-mono text-xs leading-relaxed text-emerald-300 focus:border-zinc-500 focus:outline-none dark:border-zinc-700"
             />
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-1.5">
@@ -143,7 +139,7 @@ export function SqlConsolePage() {
                         setActiveQueryId(null);
                         void runSql(q);
                       }}
-                      className="rounded-lg border border-slate-200 px-2 py-1 font-mono text-[11px] text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                      className="rounded-md border border-zinc-200 px-2 py-1 font-mono text-[11px] text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
                     >
                       {viewName}
                     </button>
@@ -154,7 +150,7 @@ export function SqlConsolePage() {
                 type="button"
                 disabled={running}
                 onClick={() => void runSql(sql)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
               >
                 <Play className="h-3.5 w-3.5" />
                 {running ? "Executing..." : "Run Query"}
@@ -166,14 +162,14 @@ export function SqlConsolePage() {
 
           {result && (
             <Card className="overflow-hidden">
-              <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+              <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
                 <div className="flex items-center gap-2">
-                  <Table2 className="h-4 w-4 text-emerald-500" />
-                  <span className="text-xs font-bold">
+                  <Table2 className="h-4 w-4 text-emerald-600" />
+                  <span className="text-xs font-semibold">
                     {result.row_count} row(s){result.truncated ? " (capped at 500)" : ""}
                   </span>
                 </div>
-                <Badge tone="cyan">{result.runtime_ms} ms</Badge>
+                <Badge tone="slate">{result.runtime_ms} ms</Badge>
               </div>
               {result.rows.length === 0 ? (
                 <div className="p-6">
@@ -182,21 +178,21 @@ export function SqlConsolePage() {
               ) : (
                 <div className="max-h-[420px] overflow-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-slate-100 font-mono text-[11px] text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+                    <thead className="sticky top-0 bg-zinc-50 font-mono text-[11px] text-zinc-500 dark:bg-zinc-900 dark:text-zinc-300">
                       <tr>
                         {result.columns.map((col) => (
-                          <th key={col} className="px-3.5 py-2.5 whitespace-nowrap">
+                          <th key={col} className="whitespace-nowrap px-3.5 py-2.5">
                             {col}
                           </th>
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200 font-mono text-[11px] dark:divide-slate-800/80">
+                    <tbody className="divide-y divide-zinc-200 font-mono text-[11px] dark:divide-zinc-800">
                       {result.rows.map((row, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-900/40">
+                        <tr key={idx} className="hover:bg-zinc-50 dark:hover:bg-zinc-900/40">
                           {row.map((val, cIdx) => (
-                            <td key={cIdx} className="px-3.5 py-2 whitespace-nowrap">
-                              {val === null ? <span className="text-slate-400">NULL</span> : String(val)}
+                            <td key={cIdx} className="whitespace-nowrap px-3.5 py-2">
+                              {val === null ? <span className="text-zinc-400">NULL</span> : String(val)}
                             </td>
                           ))}
                         </tr>
@@ -209,12 +205,11 @@ export function SqlConsolePage() {
           )}
         </div>
 
-        {/* Schema Catalog */}
         <Card className="p-4 lg:col-span-3">
           <div className="mb-3 flex items-center gap-2">
-            <Database className="h-4 w-4 text-indigo-500" />
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-              3NF Tables & Views
+            <Database className="h-4 w-4 text-zinc-500" />
+            <h3 className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              3NF Tables &amp; Views
             </h3>
           </div>
           <div className="max-h-[560px] space-y-1.5 overflow-y-auto">
@@ -228,7 +223,7 @@ export function SqlConsolePage() {
                   setActiveQueryId(null);
                   void runSql(q);
                 }}
-                className="flex w-full items-center justify-between rounded-lg border border-slate-200 px-2.5 py-1.5 text-left text-xs hover:bg-slate-100 dark:border-slate-800 dark:hover:bg-slate-900"
+                className="flex w-full items-center justify-between rounded-md border border-zinc-200 px-2.5 py-1.5 text-left text-xs hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900"
               >
                 <span className="truncate font-mono text-[11px]">{obj.name}</span>
                 <Badge tone={obj.type === "view" ? "cyan" : "slate"} className="text-[10px] px-1.5 py-0">

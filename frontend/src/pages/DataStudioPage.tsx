@@ -16,12 +16,11 @@ import {
   Globe2,
   Play,
   RotateCcw,
-  Sparkles,
   UploadCloud,
 } from "lucide-react";
 import { api } from "../api/client";
 import { useToast } from "../components/Toast";
-import { Badge, Card, ErrorState, KpiCard, LoadingState } from "../components/UiPrimitives";
+import { Badge, Card, ErrorState, LoadingState } from "../components/UiPrimitives";
 import type { DataPreviewResponse, DataStudioOverviewResponse } from "../types/api";
 
 export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void }) {
@@ -143,30 +142,29 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
 
   return (
     <div className="space-y-6">
-      {/* Top Upload + Action Strip */}
       <Card className="p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <Badge tone="indigo">Unstructured Data ETL Pipeline</Badge>
+              <Badge tone="slate">Unstructured Data ETL Pipeline</Badge>
               {(studentsFile || openingsFile) && (
                 <Badge tone="amber">Staged Upload Preview Active</Badge>
               )}
             </div>
-            <h2 className="mt-2 text-base font-bold text-slate-900 dark:text-white">
+            <h2 className="mt-2 text-base font-semibold text-zinc-950 dark:text-zinc-50">
               Messy Raw Files → 3NF Normalized Database
             </h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
               Repairs mixed CGPA/percentage formats, branch aliases, free-text resumes (boundary-safe regex),
               fuzzy company preferences (<code className="font-mono">difflib</code>), duplicates, and per-branch median imputation.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={working}
               onClick={handleResetSynthetic}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset Seeded Data
@@ -175,7 +173,7 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
               type="button"
               disabled={working}
               onClick={handleCleanAndLoad}
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-indigo-600/25 hover:bg-indigo-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
             >
               <Play className="h-3.5 w-3.5" />
               {working ? "Cleaning & Running..." : "Clean & Load into DB"}
@@ -184,21 +182,21 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
         </div>
 
         <div className="mt-5 grid gap-4 md:grid-cols-2">
-          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 transition hover:border-indigo-500 dark:border-slate-700 dark:bg-slate-900/60">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="rounded-xl bg-indigo-500/10 p-2.5 text-indigo-500">
-                <FileSpreadsheet className="h-5 w-5" />
+          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed border-zinc-300 bg-zinc-50/70 p-4 transition hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900/50">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="rounded-lg border border-zinc-200 bg-white p-2 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                <FileSpreadsheet className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                <div className="text-xs font-semibold text-zinc-950 dark:text-zinc-100">
                   {studentsFile ? studentsFile.name : "Upload students_raw.csv (optional)"}
                 </div>
-                <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
                   Columns: Roll No, Student Name, Dept, CGPA/Percent, Backlogs, Resume, Pref_*
                 </div>
               </div>
             </div>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-200 px-2.5 py-1 text-[11px] font-medium dark:bg-slate-800">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium dark:border-zinc-700 dark:bg-zinc-800">
               <UploadCloud className="h-3.5 w-3.5" /> Choose CSV
             </span>
             <input
@@ -213,21 +211,21 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
             />
           </label>
 
-          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 transition hover:border-cyan-500 dark:border-slate-700 dark:bg-slate-900/60">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="rounded-xl bg-cyan-500/10 p-2.5 text-cyan-500">
-                <FileJson className="h-5 w-5" />
+          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed border-zinc-300 bg-zinc-50/70 p-4 transition hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900/50">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="rounded-lg border border-zinc-200 bg-white p-2 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                <FileJson className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                <div className="text-xs font-semibold text-zinc-950 dark:text-zinc-100">
                   {openingsFile ? openingsFile.name : "Upload openings_raw.json (optional)"}
                 </div>
-                <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                  Array of opening objects (supports inconsistent keys & values)
+                <div className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                  Array of opening objects (supports inconsistent keys &amp; values)
                 </div>
               </div>
             </div>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-200 px-2.5 py-1 text-[11px] font-medium dark:bg-slate-800">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium dark:border-zinc-700 dark:bg-zinc-800">
               <UploadCloud className="h-3.5 w-3.5" /> Choose JSON
             </span>
             <input
@@ -243,23 +241,22 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
           </label>
         </div>
 
-        {/* Live Online Dataset Importer (GitHub / Public URL) */}
-        <div className="mt-4 rounded-2xl border border-cyan-500/25 bg-cyan-500/5 p-4">
+        <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50/80 p-4 dark:border-zinc-800 dark:bg-zinc-900/60">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Globe2 className="h-4 w-4 text-cyan-500" />
-              <span className="text-xs font-bold text-slate-900 dark:text-white">
+              <Globe2 className="h-4 w-4 text-zinc-600 dark:text-zinc-300" />
+              <span className="text-xs font-semibold text-zinc-950 dark:text-zinc-50">
                 Fetch Real Public Dataset Online (GitHub / CSV URL)
               </span>
             </div>
-            <Badge tone="cyan">Live HTTP Adapter</Badge>
+            <Badge tone="slate">Live HTTP Adapter</Badge>
           </div>
           <div className="mt-3 grid gap-2.5 md:grid-cols-12">
             <select
               value={selectedPreset}
               onChange={(e) => setSelectedPreset(e.target.value)}
               aria-label="Online dataset preset"
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900 md:col-span-5"
+              className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-900 md:col-span-5"
             >
               {presets.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -273,14 +270,14 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
               onChange={(e) => setCustomStudentsUrl(e.target.value)}
               placeholder="Or paste raw CSV URL (optional, overrides preset)..."
               aria-label="Custom CSV URL"
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-cyan-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 md:col-span-4"
+              className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 md:col-span-4"
             />
             <div className="flex gap-2 md:col-span-3">
               <button
                 type="button"
                 disabled={working}
                 onClick={() => void handleLoadOnline(true)}
-                className="flex-1 rounded-xl border border-cyan-500/40 bg-white px-3 py-2 text-xs font-semibold text-cyan-700 hover:bg-cyan-500/10 disabled:opacity-50 dark:bg-slate-900 dark:text-cyan-300"
+                className="flex-1 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
               >
                 Preview Online
               </button>
@@ -288,65 +285,80 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
                 type="button"
                 disabled={working}
                 onClick={() => void handleLoadOnline(false)}
-                className="flex-1 rounded-xl bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-500 disabled:opacity-50"
+                className="flex-1 rounded-lg bg-zinc-900 px-3 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
               >
-                Fetch & Load
+                Fetch &amp; Load
               </button>
             </div>
           </div>
         </div>
       </Card>
 
-      {/* ETL Stats */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard label="Raw Student Rows" value={preview.stats.raw_students} subtext={`${preview.stats.duplicates_removed} duplicates merged`} />
-        <KpiCard label="Unique Clean Students" value={preview.stats.unique_students} accent="emerald" />
-        <KpiCard label="Openings / Seats" value={`${preview.stats.cleaned_openings} / ${preview.stats.total_seats}`} accent="cyan" />
-        <KpiCard label="Total Repairs Logged" value={preview.stats.repairs_count} subtext={`${Object.keys(preview.issue_counts).length} distinct issue types`} icon={<Sparkles className="h-5 w-5" />} accent="amber" />
-      </div>
+      <Card className="grid divide-y divide-zinc-200 sm:grid-cols-2 sm:divide-y-0 sm:divide-x lg:grid-cols-4 dark:divide-zinc-800">
+        <div className="p-4 sm:p-5">
+          <div className="text-xs text-zinc-500">Raw Student Rows</div>
+          <div className="mt-1.5 text-2xl font-semibold tabular-nums">{preview.stats.raw_students}</div>
+          <div className="mt-1 text-xs text-zinc-500">{preview.stats.duplicates_removed} duplicates merged</div>
+        </div>
+        <div className="p-4 sm:p-5">
+          <div className="text-xs text-zinc-500">Unique Clean Students</div>
+          <div className="mt-1.5 text-2xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+            {preview.stats.unique_students}
+          </div>
+        </div>
+        <div className="p-4 sm:p-5">
+          <div className="text-xs text-zinc-500">Openings / Seats</div>
+          <div className="mt-1.5 text-2xl font-semibold tabular-nums">
+            {preview.stats.cleaned_openings} / {preview.stats.total_seats}
+          </div>
+        </div>
+        <div className="p-4 sm:p-5">
+          <div className="text-xs text-zinc-500">Total Repairs Logged</div>
+          <div className="mt-1.5 text-2xl font-semibold tabular-nums">{preview.stats.repairs_count}</div>
+          <div className="mt-1 text-xs text-zinc-500">{Object.keys(preview.issue_counts).length} distinct issue types</div>
+        </div>
+      </Card>
 
-      {/* Data Quality Issue Chart */}
       <Card className="p-5">
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+        <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
           Data-Quality Repairs by Issue Type
         </h3>
-        <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">
           Every transformation recorded in <code className="font-mono">data_quality_log</code>
         </p>
         <div className="h-80 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={issueChartData} layout="vertical" margin={{ top: 4, right: 24, left: 10, bottom: 4 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.25} />
-              <XAxis type="number" tick={{ fontSize: 11, fill: "#94a3b8" }} />
-              <YAxis type="category" dataKey="issue" interval={0} width={225} tick={{ fontSize: 11, fill: "#94a3b8" }} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#a1a1aa" opacity={0.25} />
+              <XAxis type="number" tick={{ fontSize: 11, fill: "#71717a" }} />
+              <YAxis type="category" dataKey="issue" interval={0} width={225} tick={{ fontSize: 11, fill: "#71717a" }} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "#0f172a",
-                  borderColor: "#334155",
-                  borderRadius: "12px",
-                  color: "#f8fafc",
+                  backgroundColor: "#18181b",
+                  borderColor: "#3f3f46",
+                  borderRadius: "8px",
+                  color: "#fafafa",
                   fontSize: "12px",
                 }}
               />
-              <Bar dataKey="count" fill="#6366f1" radius={[0, 6, 6, 0]} />
+              <Bar dataKey="count" fill="#0284c7" radius={[0, 4, 4, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </Card>
 
-      {/* Side-by-side Preview Tabs */}
       <Card className="p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {(["students", "openings", "logs"] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTab(t)}
-                className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
                   tab === t
-                    ? "bg-indigo-600 text-white"
-                    : "bg-slate-100 text-slate-600 hover:text-slate-900 dark:bg-slate-800 dark:text-slate-300"
+                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                    : "border border-zinc-200 bg-white text-zinc-600 hover:text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
                 }`}
               >
                 {t === "students"
@@ -358,12 +370,12 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
             ))}
           </div>
           {tab === "students" && (
-            <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+            <label className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300">
               <input
                 type="checkbox"
                 checked={onlyRepaired}
                 onChange={(e) => setOnlyRepaired(e.target.checked)}
-                className="rounded border-slate-400 text-indigo-600"
+                className="rounded border-zinc-400"
               />
               Show rows with repairs/duplicates only
             </label>
@@ -371,9 +383,9 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
         </div>
 
         {tab === "students" && (
-          <div className="max-h-[460px] overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <div className="max-h-[460px] overflow-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
             <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 bg-slate-100 text-[11px] font-semibold uppercase text-slate-600 dark:bg-slate-900 dark:text-slate-400">
+              <thead className="sticky top-0 bg-zinc-50 text-[11px] font-medium text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                 <tr>
                   <th className="px-3 py-2.5">Row</th>
                   <th className="px-3 py-2.5">Messy Raw Input</th>
@@ -381,29 +393,29 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
                   <th className="px-3 py-2.5">Repairs Applied</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80">
+              <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                 {studentRows.slice(0, 80).map((item) => (
                   <tr key={item.row_index} className="align-top">
-                    <td className="px-3 py-2.5 font-mono text-slate-500">#{item.row_index}</td>
+                    <td className="px-3 py-2.5 font-mono text-zinc-500">#{item.row_index}</td>
                     <td className="max-w-xs px-3 py-2.5">
-                      <div className="font-mono text-[11px] text-rose-600 dark:text-rose-300">
+                      <div className="font-mono text-[11px] text-rose-700 dark:text-rose-300">
                         {item.raw["Roll No"]} · {item.raw["Dept"]} · CGPA: {item.raw["CGPA/Percent"] || "empty"} · BL: {item.raw["Backlogs"]}
                       </div>
-                      <div className="mt-1 truncate text-[11px] text-slate-500">{item.raw["Resume"]}</div>
-                      <div className="mt-0.5 truncate text-[10px] text-slate-400">
+                      <div className="mt-1 truncate text-[11px] text-zinc-500">{item.raw["Resume"]}</div>
+                      <div className="mt-0.5 truncate text-[10px] text-zinc-400">
                         Prefs: {item.raw["Pref_Placement"]}
                       </div>
                     </td>
                     <td className="max-w-xs px-3 py-2.5">
                       {item.cleaned ? (
                         <div>
-                          <div className="flex items-center gap-1.5 font-mono text-[11px] text-emerald-600 dark:text-emerald-300">
+                          <div className="flex items-center gap-1.5 font-mono text-[11px] text-emerald-700 dark:text-emerald-300">
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             {item.cleaned.roll_no} · {item.cleaned.branch} · CGPA: {item.cleaned.cgpa.toFixed(2)} · BL: {item.cleaned.backlogs}
                           </div>
                           <div className="mt-1 flex flex-wrap gap-1">
                             {item.cleaned.skills.map((s) => (
-                              <Badge key={s} tone="cyan" className="text-[10px] px-1.5 py-0">
+                              <Badge key={s} tone="slate" className="text-[10px] px-1.5 py-0">
                                 {s}
                               </Badge>
                             ))}
@@ -432,32 +444,32 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
         )}
 
         {tab === "openings" && (
-          <div className="max-h-[460px] overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <div className="max-h-[460px] overflow-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
             <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 bg-slate-100 text-[11px] font-semibold uppercase text-slate-600 dark:bg-slate-900 dark:text-slate-400">
+              <thead className="sticky top-0 bg-zinc-50 text-[11px] font-medium text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                 <tr>
                   <th className="px-3 py-2.5">#</th>
                   <th className="px-3 py-2.5">Messy Raw JSON</th>
                   <th className="px-3 py-2.5">Cleaned Opening Record</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80">
+              <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                 {preview.openings_preview.map((item) => (
                   <tr key={item.index} className="align-top">
-                    <td className="px-3 py-2.5 font-mono text-slate-500">#{item.index}</td>
-                    <td className="max-w-md px-3 py-2.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                    <td className="px-3 py-2.5 font-mono text-zinc-500">#{item.index}</td>
+                    <td className="max-w-md px-3 py-2.5 font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
                       <pre className="whitespace-pre-wrap break-all">{JSON.stringify(item.raw)}</pre>
                     </td>
                     <td className="px-3 py-2.5">
-                      <div className="font-semibold text-emerald-600 dark:text-emerald-300">
+                      <div className="font-semibold text-emerald-700 dark:text-emerald-300">
                         {item.cleaned.org_name} ({item.cleaned.kind}) · cap={item.cleaned.capacity}, minCGPA={item.cleaned.min_cgpa}
                       </div>
-                      <div className="mt-1 text-[11px] text-slate-500">
+                      <div className="mt-1 text-[11px] text-zinc-500">
                         Branches: {item.cleaned.branches.join(", ")}
                       </div>
                       <div className="mt-1 flex flex-wrap gap-1">
                         {item.cleaned.skills.map((s) => (
-                          <Badge key={s} tone="indigo" className="text-[10px] px-1.5 py-0">
+                          <Badge key={s} tone="slate" className="text-[10px] px-1.5 py-0">
                             {s}
                           </Badge>
                         ))}
@@ -471,9 +483,9 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
         )}
 
         {tab === "logs" && (
-          <div className="max-h-[460px] overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <div className="max-h-[460px] overflow-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
             <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 bg-slate-100 text-[11px] font-semibold uppercase text-slate-600 dark:bg-slate-900 dark:text-slate-400">
+              <thead className="sticky top-0 bg-zinc-50 text-[11px] font-medium text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                 <tr>
                   <th className="px-3 py-2.5">ID</th>
                   <th className="px-3 py-2.5">Source</th>
@@ -482,10 +494,10 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
                   <th className="px-3 py-2.5">Detail</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80">
+              <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                 {overview.db_quality_logs.map((row) => (
                   <tr key={row.log_id}>
-                    <td className="px-3 py-2 font-mono text-slate-500">{row.log_id}</td>
+                    <td className="px-3 py-2 font-mono text-zinc-500">{row.log_id}</td>
                     <td className="px-3 py-2 font-mono text-[11px]">{row.source}</td>
                     <td className="px-3 py-2">
                       <Badge tone="amber">{row.issue}</Badge>
@@ -493,7 +505,7 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
                     <td className="px-3 py-2 font-mono text-[11px]">
                       {row.raw_value || row.cleaned_value ? `${row.raw_value} -> ${row.cleaned_value}` : "—"}
                     </td>
-                    <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{row.detail}</td>
+                    <td className="px-3 py-2 text-zinc-500 dark:text-zinc-400">{row.detail}</td>
                   </tr>
                 ))}
               </tbody>

@@ -25,11 +25,10 @@ import {
   RotateCcw,
   SkipBack,
   SkipForward,
-  Sparkles,
-  Zap,
 } from "lucide-react";
 import { api } from "../api/client";
 import { CompanyLogo } from "../components/CompanyLogo";
+import { StudentAvatar } from "../components/StudentAvatar";
 import { useToast } from "../components/Toast";
 import {
   AlgorithmSelect,
@@ -46,7 +45,7 @@ import type {
   MatchingGraphResponse,
 } from "../types/api";
 
-/* ---------- Custom React Flow Nodes & Animated Residual Edges ---------- */
+/* ---------- Custom React Flow Nodes & Clean Schematic Residual Edges ---------- */
 
 interface TerminalData extends Record<string, unknown> {
   label: string;
@@ -58,21 +57,22 @@ function TerminalNode({ data }: NodeProps<FlowNode<TerminalData>>) {
   const isSource = data.kind === "source";
   return (
     <div
-      className={`flex h-20 w-20 flex-col items-center justify-center rounded-2xl border-2 shadow-lg ${
+      className={`flex h-20 w-20 flex-col items-center justify-center rounded-xl border-2 bg-white shadow-xs dark:bg-zinc-900 ${
         isSource
-          ? "border-cyan-400 bg-cyan-950/90 text-cyan-50 shadow-cyan-500/20"
-          : "border-emerald-400 bg-emerald-950/90 text-emerald-50 shadow-emerald-500/20"
+          ? "border-sky-600 text-sky-900 dark:border-sky-400 dark:text-sky-100"
+          : "border-emerald-600 text-emerald-900 dark:border-emerald-400 dark:text-emerald-100"
       }`}
     >
-      <Handle type="target" position={Position.Left} id="l-in" className="!bg-cyan-400 !w-2 !h-2" />
-      <Handle type="source" position={Position.Right} id="r-out" className="!bg-cyan-400 !w-2 !h-2" />
-      <span className="text-lg font-extrabold tracking-tight">{data.label}</span>
-      <span className="text-[10px] font-mono opacity-80">{data.sublabel}</span>
+      <Handle type="target" position={Position.Left} id="l-in" className="!bg-zinc-500 !w-2 !h-2" />
+      <Handle type="source" position={Position.Right} id="r-out" className="!bg-zinc-500 !w-2 !h-2" />
+      <span className="text-base font-bold tracking-tight">{data.label}</span>
+      <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">{data.sublabel}</span>
     </div>
   );
 }
 
 interface StudentNodeData extends Record<string, unknown> {
+  studentId: number;
   rollNo: string;
   name: string;
   branch: string;
@@ -86,44 +86,45 @@ interface StudentNodeData extends Record<string, unknown> {
 }
 
 function StudentNode({ data }: NodeProps<FlowNode<StudentNodeData>>) {
-  let border = "border-slate-300 dark:border-slate-700 bg-white dark:bg-[#11192b]";
+  let border = "border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900";
   if (data.rerouted) {
-    border =
-      "border-amber-400 bg-amber-50 dark:bg-amber-950/80 ring-2 ring-amber-400/50 shadow-lg shadow-amber-500/20";
+    border = "border-amber-500 bg-amber-50 dark:bg-amber-950/60 ring-2 ring-amber-400/40";
   } else if (data.newlyPlaced || data.onActivePath) {
-    border =
-      "border-cyan-400 bg-cyan-50 dark:bg-cyan-950/80 ring-2 ring-cyan-400/50 shadow-lg shadow-cyan-500/20";
+    border = "border-sky-600 bg-sky-50 dark:bg-sky-950/60 ring-2 ring-sky-500/30";
   } else if (data.matched) {
-    border = "border-emerald-500/70 bg-emerald-50/70 dark:bg-emerald-950/40";
+    border = "border-emerald-500/70 bg-emerald-50/50 dark:bg-emerald-950/30";
   }
   if (data.selected) {
-    border += " ring-2 ring-indigo-500";
+    border += " ring-2 ring-zinc-900 dark:ring-zinc-100";
   }
 
   return (
     <div
-      className={`relative w-52 rounded-xl border px-3 py-2 text-left transition-all duration-200 ${border} ${
+      className={`relative w-56 rounded-xl border px-3 py-2 text-left shadow-2xs transition-all duration-200 ${border} ${
         data.dimmed ? "opacity-25" : "opacity-100"
       }`}
     >
-      <Handle type="target" position={Position.Left} id="l-in" className="!bg-slate-400 !w-1.5 !h-1.5" />
-      <Handle type="source" position={Position.Right} id="r-out" className="!bg-indigo-400 !w-2 !h-2" />
-      <Handle type="target" position={Position.Right} id="r-in" className="!bg-amber-400 !w-1.5 !h-1.5" />
-      <div className="flex items-center justify-between gap-1.5">
-        <span className="truncate text-xs font-bold text-slate-900 dark:text-slate-100">
-          {data.name}
-        </span>
+      <Handle type="target" position={Position.Left} id="l-in" className="!bg-zinc-400 !w-1.5 !h-1.5" />
+      <Handle type="source" position={Position.Right} id="r-out" className="!bg-zinc-500 !w-2 !h-2" />
+      <Handle type="target" position={Position.Right} id="r-in" className="!bg-amber-500 !w-1.5 !h-1.5" />
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <StudentAvatar name={data.name} studentId={data.studentId} size="xs" />
+          <span className="truncate text-xs font-semibold text-zinc-950 dark:text-zinc-100">
+            {data.name}
+          </span>
+        </div>
         {data.rerouted ? (
-          <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold text-slate-950">
+          <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold text-white">
             REROUTED
           </span>
         ) : data.newlyPlaced ? (
-          <span className="rounded bg-cyan-500 px-1.5 py-0.5 text-[9px] font-bold text-slate-950">
+          <span className="rounded bg-sky-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
             +1 SEAT
           </span>
         ) : null}
       </div>
-      <div className="mt-0.5 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+      <div className="mt-1 flex items-center justify-between text-[10px] text-zinc-500 dark:text-zinc-400">
         <span className="font-mono">
           {data.rollNo} · {data.branch}
         </span>
@@ -148,26 +149,25 @@ interface OpeningNodeData extends Record<string, unknown> {
 }
 
 function OpeningNode({ data }: NodeProps<FlowNode<OpeningNodeData>>) {
-  let border = "border-slate-300 dark:border-slate-700 bg-white dark:bg-[#11192b]";
+  let border = "border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900";
   if (data.onActivePath) {
-    border =
-      "border-cyan-400 bg-cyan-50 dark:bg-cyan-950/80 ring-2 ring-cyan-400/50 shadow-lg shadow-cyan-500/20";
+    border = "border-sky-600 bg-sky-50 dark:bg-sky-950/60 ring-2 ring-sky-500/30";
   } else if (data.filled >= data.capacity) {
-    border = "border-emerald-500/70 bg-emerald-50/60 dark:bg-emerald-950/35";
+    border = "border-emerald-500/70 bg-emerald-50/40 dark:bg-emerald-950/25";
   }
   if (data.selected) {
-    border += " ring-2 ring-indigo-500";
+    border += " ring-2 ring-zinc-900 dark:ring-zinc-100";
   }
 
   return (
     <div
-      className={`relative w-64 rounded-xl border px-3 py-2.5 text-left transition-all duration-200 ${border} ${
+      className={`relative w-64 rounded-xl border px-3 py-2.5 text-left shadow-2xs transition-all duration-200 ${border} ${
         data.dimmed ? "opacity-25" : "opacity-100"
       }`}
     >
-      <Handle type="target" position={Position.Left} id="l-in" className="!bg-emerald-400 !w-2 !h-2" />
-      <Handle type="source" position={Position.Left} id="l-out" className="!bg-amber-400 !w-1.5 !h-1.5" />
-      <Handle type="source" position={Position.Right} id="r-out" className="!bg-emerald-400 !w-2 !h-2" />
+      <Handle type="target" position={Position.Left} id="l-in" className="!bg-emerald-600 !w-2 !h-2" />
+      <Handle type="source" position={Position.Left} id="l-out" className="!bg-amber-500 !w-1.5 !h-1.5" />
+      <Handle type="source" position={Position.Right} id="r-out" className="!bg-emerald-600 !w-2 !h-2" />
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <CompanyLogo
@@ -177,17 +177,17 @@ function OpeningNode({ data }: NodeProps<FlowNode<OpeningNodeData>>) {
             kind={data.kind}
             size="sm"
           />
-          <span className="truncate text-xs font-bold text-slate-900 dark:text-slate-100">
+          <span className="truncate text-xs font-semibold text-zinc-950 dark:text-zinc-100">
             {data.orgName}
           </span>
         </div>
-        <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+        <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
           {data.filled}/{data.capacity}
         </span>
       </div>
       <div className="mt-1.5 flex items-center justify-between gap-2">
         <SeatDots filled={data.filled} capacity={data.capacity} highlight={data.onActivePath} />
-        <span className="text-[10px] font-mono text-slate-400">
+        <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
           {data.packageDisplay ? `${data.packageDisplay} · ` : ""}≥{data.minCgpa.toFixed(1)}
         </span>
       </div>
@@ -219,29 +219,29 @@ function BipartiteEdge({
     targetX,
     targetY,
     targetPosition,
-    curvature: edgeKind === "path-backward" ? 0.38 : 0.25,
+    curvature: edgeKind === "path-backward" ? 0.36 : 0.25,
   });
 
   const stroke =
     edgeKind === "path-backward"
-      ? "#f59e0b"
+      ? "#d97706"
       : edgeKind === "path-forward"
-        ? "#06b6d4"
+        ? "#0284c7"
         : edgeKind === "matched"
-          ? "#10b981"
-          : "#64748b";
+          ? "#059669"
+          : "#a1a1aa";
 
   const strokeWidth =
     edgeKind === "path-backward" || edgeKind === "path-forward"
-      ? 3.2
+      ? 2.8
       : edgeKind === "matched"
-        ? 2.2
+        ? 2.0
         : 1;
 
   const opacity = data?.dimmed
-    ? 0.06
+    ? 0.08
     : edgeKind === "candidate"
-      ? 0.16
+      ? 0.22
       : 0.95;
 
   const animClass =
@@ -256,17 +256,7 @@ function BipartiteEdge({
       <BaseEdge
         id={id}
         path={edgePath}
-        style={{
-          stroke,
-          strokeWidth,
-          opacity,
-          filter:
-            edgeKind === "path-forward"
-              ? "drop-shadow(0 0 6px rgba(6, 182, 212, 0.7))"
-              : edgeKind === "path-backward"
-                ? "drop-shadow(0 0 6px rgba(245, 158, 11, 0.8))"
-                : undefined,
-        }}
+        style={{ stroke, strokeWidth, opacity }}
         className={animClass}
       />
       {data?.label && (edgeKind === "path-forward" || edgeKind === "path-backward") && (
@@ -275,10 +265,10 @@ function BipartiteEdge({
             style={{
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
             }}
-            className={`nodrag nopan pointer-events-none absolute rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold shadow-md ${
+            className={`nodrag nopan pointer-events-none absolute rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold shadow-xs ${
               edgeKind === "path-backward"
-                ? "border-amber-400 bg-amber-950/95 text-amber-200"
-                : "border-cyan-400 bg-cyan-950/95 text-cyan-200"
+                ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-600 dark:bg-amber-950 dark:text-amber-200"
+                : "border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-600 dark:bg-sky-950 dark:text-sky-200"
             }`}
           >
             {data.label}
@@ -299,8 +289,6 @@ const EDGE_TYPES = {
   bipartite: BipartiteEdge,
 };
 
-/* ---------- Matching Lab Hero Screen ---------- */
-
 export function MatchingLabPage({
   category,
   algorithm,
@@ -317,13 +305,11 @@ export function MatchingLabPage({
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Step-through mode state
   const [stepMode, setStepMode] = useState(false);
   const [stepIdx, setStepIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(900);
 
-  // Graph filter / focus controls
   const [showAllStudents, setShowAllStudents] = useState(false);
   const [focusActivePath, setFocusActivePath] = useState(true);
   const [showTerminals, setShowTerminals] = useState(true);
@@ -348,7 +334,6 @@ export function MatchingLabPage({
     void loadGraph();
   }, [loadGraph]);
 
-  // Reset step mode cleanly when switching category
   useEffect(() => {
     setPlaying(false);
     setTraceData(null);
@@ -361,7 +346,6 @@ export function MatchingLabPage({
     }
   }, [category, stepMode]);
 
-  // Playback interval for Step-Through mode
   useEffect(() => {
     if (!playing || !traceData) return;
     timerRef.current = window.setInterval(() => {
@@ -425,14 +409,13 @@ export function MatchingLabPage({
         setPlaying(false);
         setStepIdx(first.step);
       } else {
-        pushToast("info", "No backward re-routing steps", "This category achieved max flow without needing backward residual edges.");
+        pushToast("info", "No backward re-routing steps", "This category achieved max flow without backward residual edges.");
       }
     }
   };
 
   const activeStep = stepMode && traceData ? traceData.steps[stepIdx] ?? traceData.steps[0] : null;
 
-  // Build React Flow nodes & edges cleanly from either static run or active step
   const { flowNodes, flowEdges } = useMemo(() => {
     if (!graphData) return { flowNodes: [] as FlowNode[], flowEdges: [] as FlowEdge[] };
 
@@ -473,7 +456,6 @@ export function MatchingLabPage({
       }
     }
 
-    // Decide which students & openings to render so canvas stays crisp and legible
     const eligibleStudents = graphData.students.filter(
       (s) => s.eligible_edges > 0 || activeAssign[s.student_id] !== undefined
     );
@@ -485,7 +467,6 @@ export function MatchingLabPage({
     let visibleStudents = eligibleStudents;
 
     if (isFocusedPathView) {
-      // Keep active path students + a few students already seated at the active openings, plus active openings
       const neighborStudents = new Set<number>(pathStudentSet);
       for (const e of graphData.edges) {
         if (pathOpeningSet.has(e.opening_id) && activeAssign[e.student_id] === e.opening_id) {
@@ -530,11 +511,7 @@ export function MatchingLabPage({
         id: "S",
         type: "terminal",
         position: { x: 10, y: midY - 40 },
-        data: {
-          label: "S",
-          sublabel: "Source (cap=1)",
-          kind: "source",
-        } satisfies TerminalData,
+        data: { label: "S", sublabel: "Source (cap=1)", kind: "source" } satisfies TerminalData,
       });
       nodes.push({
         id: "T",
@@ -559,6 +536,7 @@ export function MatchingLabPage({
         type: "student",
         position: { x: 190, y: idx * studentGap },
         data: {
+          studentId: st.student_id,
           rollNo: st.roll_no,
           name: st.name,
           branch: st.branch,
@@ -601,7 +579,6 @@ export function MatchingLabPage({
 
     const edges: FlowEdge[] = [];
 
-    // Middle bipartite edges
     for (const e of graphData.edges) {
       if (!visibleStudentIds.has(e.student_id) || !visibleOpeningIds.has(e.opening_id)) continue;
       const fwdKey = `student-${e.student_id}->opening-${e.opening_id}`;
@@ -625,11 +602,7 @@ export function MatchingLabPage({
           targetHandle: "r-in",
           type: "bipartite",
           zIndex: 30,
-          data: {
-            kind: "path-backward",
-            label: revActive.label,
-            dimmed: false,
-          } satisfies BipartiteEdgeData,
+          data: { kind: "path-backward", label: revActive.label, dimmed: false } satisfies BipartiteEdgeData,
         });
       } else {
         edges.push({
@@ -649,7 +622,6 @@ export function MatchingLabPage({
       }
     }
 
-    // Virtual S -> student and opening -> T edges when terminals are displayed
     if (showTerminals) {
       for (const st of visibleStudents) {
         const key = `source-0->student-${st.student_id}`;
@@ -703,7 +675,6 @@ export function MatchingLabPage({
 
   return (
     <div className="space-y-4">
-      {/* Control Toolbar */}
       <Card className="p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
@@ -720,9 +691,9 @@ export function MatchingLabPage({
               type="button"
               disabled={running}
               onClick={handleRunAlgorithm}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-indigo-600/25 hover:bg-indigo-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
             >
-              <Zap className="h-3.5 w-3.5" />
+              <Play className="h-3.5 w-3.5" />
               {running ? "Running..." : "Run Matching"}
             </button>
 
@@ -736,10 +707,10 @@ export function MatchingLabPage({
                   void enterStepMode();
                 }
               }}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-1.5 text-xs font-medium transition ${
                 stepMode
-                  ? "border-cyan-400 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  ? "border-sky-600 bg-sky-50 text-sky-900 dark:border-sky-500 dark:bg-sky-950/60 dark:text-sky-200"
+                  : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
               }`}
             >
               <GitCommitHorizontal className="h-3.5 w-3.5" />
@@ -749,45 +720,44 @@ export function MatchingLabPage({
 
           <div className="flex flex-wrap items-center gap-3 text-xs">
             {stepMode && (
-              <label className="flex items-center gap-1.5 font-medium text-cyan-600 dark:text-cyan-300">
+              <label className="flex items-center gap-1.5 font-medium text-sky-700 dark:text-sky-300">
                 <input
                   type="checkbox"
                   checked={focusActivePath}
                   onChange={(e) => setFocusActivePath(e.target.checked)}
-                  className="rounded border-slate-400 text-cyan-500"
+                  className="rounded border-zinc-400"
                 />
                 Focus active path
               </label>
             )}
-            <label className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+            <label className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-300">
               <input
                 type="checkbox"
                 checked={showAllStudents}
                 onChange={(e) => setShowAllStudents(e.target.checked)}
-                className="rounded border-slate-400 text-indigo-600"
+                className="rounded border-zinc-400"
               />
               All {eligibleStudentCount} eligible students
             </label>
-            <label className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+            <label className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-300">
               <input
                 type="checkbox"
                 checked={showTerminals}
                 onChange={(e) => setShowTerminals(e.target.checked)}
-                className="rounded border-slate-400 text-indigo-600"
+                className="rounded border-zinc-400"
               />
               Show S / T nodes
             </label>
           </div>
         </div>
 
-        {/* Live Metrics Strip */}
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
           <Badge tone="emerald">
             Flow / Matched: {activeStep ? activeStep.flow : graphData.run?.matched ?? 0}
             {traceData && stepMode ? ` / ${traceData.max_flow}` : ""}
           </Badge>
-          <Badge tone="indigo">Edges: {graphData.edges.length}</Badge>
-          <Badge tone="cyan">Openings: {graphData.openings.length}</Badge>
+          <Badge tone="slate">Edges: {graphData.edges.length}</Badge>
+          <Badge tone="slate">Openings: {graphData.openings.length}</Badge>
           {graphData.run && !stepMode && (
             <>
               <Badge tone="slate">Avg Rank: {graphData.run.avg_rank?.toFixed(2) ?? "—"}</Badge>
@@ -798,23 +768,22 @@ export function MatchingLabPage({
               <Badge tone="slate">Runtime: {graphData.run.runtime_ms.toFixed(3)} ms</Badge>
             </>
           )}
-          <div className="ml-auto flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="ml-auto flex flex-wrap items-center gap-3 text-[11px] text-zinc-500 dark:text-zinc-400">
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-4 rounded bg-emerald-500" /> Matched
+              <span className="h-2 w-4 rounded-xs bg-emerald-600" /> Matched
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-4 rounded bg-cyan-400" /> Forward Path
+              <span className="h-2 w-4 rounded-xs bg-sky-600" /> Forward Path
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-4 rounded bg-amber-400" /> Backward Reroute
+              <span className="h-2 w-4 rounded-xs bg-amber-500" /> Backward Reroute
             </span>
           </div>
         </div>
       </Card>
 
-      {/* Step-Through Augmenting Path Scrubber Bar */}
       {stepMode && traceData && activeStep && (
-        <Card className="border-cyan-500/40 bg-gradient-to-r from-cyan-500/5 via-transparent to-amber-500/5 p-4">
+        <Card className="border-sky-200 bg-sky-50/40 p-4 dark:border-sky-900/70 dark:bg-sky-950/20">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -824,7 +793,7 @@ export function MatchingLabPage({
                   setPlaying(false);
                   setStepIdx(0);
                 }}
-                className="rounded-lg border border-slate-200 p-1.5 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                className="rounded-lg border border-zinc-200 bg-white p-1.5 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800"
               >
                 <RotateCcw className="h-4 w-4" />
               </button>
@@ -836,7 +805,7 @@ export function MatchingLabPage({
                   setPlaying(false);
                   setStepIdx((s) => Math.max(0, s - 1));
                 }}
-                className="rounded-lg border border-slate-200 p-1.5 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
+                className="rounded-lg border border-zinc-200 bg-white p-1.5 hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900"
               >
                 <SkipBack className="h-4 w-4" />
               </button>
@@ -846,7 +815,7 @@ export function MatchingLabPage({
                   if (stepIdx >= traceData.total_steps) setStepIdx(0);
                   setPlaying((p) => !p);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-cyan-500"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
               >
                 {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                 {playing ? "Pause" : "Animate"}
@@ -859,14 +828,14 @@ export function MatchingLabPage({
                   setPlaying(false);
                   setStepIdx((s) => Math.min(traceData.total_steps, s + 1));
                 }}
-                className="rounded-lg border border-slate-200 p-1.5 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
+                className="rounded-lg border border-zinc-200 bg-white p-1.5 hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900"
               >
                 <SkipForward className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 onClick={jumpToNextReroute}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200"
               >
                 <FastForward className="h-3.5 w-3.5" />
                 Jump to Re-routing Step ({traceData.reroute_steps})
@@ -874,20 +843,20 @@ export function MatchingLabPage({
             </div>
 
             <div className="flex items-center gap-3">
-              <label htmlFor="ff-speed" className="text-xs text-slate-500 dark:text-slate-400">
+              <label htmlFor="ff-speed" className="text-xs text-zinc-500 dark:text-zinc-400">
                 Speed:
               </label>
               <select
                 id="ff-speed"
                 value={speedMs}
                 onChange={(e) => setSpeedMs(Number(e.target.value))}
-                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+                className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-900"
               >
                 <option value={1400}>Slow (1.4s)</option>
                 <option value={900}>Normal (0.9s)</option>
                 <option value={350}>Fast (0.35s)</option>
               </select>
-              <span className="font-mono text-xs font-bold tabular-nums text-cyan-600 dark:text-cyan-400">
+              <span className="font-mono text-xs font-semibold tabular-nums text-zinc-800 dark:text-zinc-200">
                 Step {stepIdx} / {traceData.total_steps}
               </span>
             </div>
@@ -904,17 +873,16 @@ export function MatchingLabPage({
                 setPlaying(false);
                 setStepIdx(Number(e.target.value));
               }}
-              className="w-full accent-cyan-500"
+              className="w-full accent-zinc-900 dark:accent-zinc-100"
             />
-            <div className="w-28 shrink-0 text-right font-mono text-xs font-bold tabular-nums">
+            <div className="w-28 shrink-0 text-right font-mono text-xs font-semibold tabular-nums">
               Flow: {activeStep.flow}/{traceData.max_flow}
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/80 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/70">
-            <div className="flex items-center gap-2 text-xs font-medium text-slate-800 dark:text-slate-200">
-              <Sparkles className="h-4 w-4 shrink-0 text-cyan-500" />
-              <span>{activeStep.description}</span>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
+              {activeStep.description}
             </div>
             {activeStep.path_nodes.length > 0 && (
               <div className="flex flex-wrap items-center gap-1 font-mono text-[11px]">
@@ -933,19 +901,19 @@ export function MatchingLabPage({
                       <span
                         className={`rounded px-1.5 py-0.5 font-semibold ${
                           pn.kind === "source"
-                            ? "bg-cyan-500/20 text-cyan-400"
+                            ? "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200"
                             : pn.kind === "sink"
-                              ? "bg-emerald-500/20 text-emerald-400"
+                              ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
                               : pn.kind === "student"
-                                ? "bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200"
-                                : "bg-indigo-500/20 text-indigo-600 dark:text-indigo-300"
+                                ? "bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200"
+                                : "bg-zinc-900 text-white dark:bg-zinc-200 dark:text-zinc-900"
                         }`}
                       >
                         {label}
                       </span>
                       {edge && (
-                        <span className={edge.is_backward ? "text-amber-400 font-bold" : "text-cyan-400"}>
-                          {edge.is_backward ? "──(rev)▶" : "──▶"}
+                        <span className={edge.is_backward ? "font-bold text-amber-600" : "text-sky-600"}>
+                          {edge.is_backward ? "--(rev)->" : "-->"}
                         </span>
                       )}
                     </span>
@@ -957,9 +925,8 @@ export function MatchingLabPage({
         </Card>
       )}
 
-      {/* React Flow Interactive Bipartite Canvas */}
       <Card className="overflow-hidden">
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+        <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-2 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
           <span>
             Click any student or opening node to spotlight its edges. Drag to pan, scroll to zoom.
           </span>
@@ -967,13 +934,13 @@ export function MatchingLabPage({
             <button
               type="button"
               onClick={() => setSelectedNode(null)}
-              className="font-semibold text-indigo-500 hover:underline"
+              className="font-semibold text-zinc-900 underline dark:text-zinc-100"
             >
               Clear spotlight
             </button>
           )}
         </div>
-        <div className="h-[640px] w-full bg-slate-50 dark:bg-[#070b13]">
+        <div className="h-[640px] w-full bg-[#fafafa] dark:bg-[#09090b]">
           <ReactFlowProvider>
             <AutoFitController
               triggerKey={`${category}-${algorithm}-${stepMode}-${stepIdx}-${focusActivePath}-${showAllStudents}`}
@@ -1001,17 +968,17 @@ export function MatchingLabPage({
               }}
               onPaneClick={() => setSelectedNode(null)}
             >
-              <Background gap={22} size={1} color="#334155" />
-              <Controls className="!rounded-xl !border-slate-700 !bg-slate-900 !text-slate-200" />
+              <Background gap={20} size={1} color="#a1a1aa" />
+              <Controls className="!rounded-lg !border-zinc-200 !bg-white !text-zinc-800 dark:!border-zinc-700 dark:!bg-zinc-900 dark:!text-zinc-200" />
               <MiniMap
                 nodeColor={(n) =>
                   n.type === "terminal"
-                    ? "#06b6d4"
+                    ? "#0284c7"
                     : n.type === "opening"
-                      ? "#6366f1"
-                      : "#10b981"
+                      ? "#18181b"
+                      : "#059669"
                 }
-                className="!rounded-xl !border !border-slate-700 !bg-slate-900/90"
+                className="!rounded-lg !border !border-zinc-200 !bg-white dark:!border-zinc-700 dark:!bg-zinc-900"
               />
             </ReactFlow>
           </ReactFlowProvider>

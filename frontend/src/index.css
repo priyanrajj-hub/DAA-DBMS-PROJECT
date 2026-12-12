@@ -3,7 +3,8 @@
 
 @layer base {
   body {
-    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    letter-spacing: -0.011em;
   }
   code, pre, .font-mono {
     font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
@@ -14,7 +15,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom animated flow strokes for Matching Lab */
 @keyframes flowDash {
   to {
     stroke-dashoffset: -24;
@@ -22,34 +22,29 @@
 }
 
 .animate-flow-dash {
-  stroke-dasharray: 8 4;
-  animation: flowDash 0.8s linear infinite;
+  stroke-dasharray: 7 4;
+  animation: flowDash 0.85s linear infinite;
 }
 
 .animate-flow-dash-reverse {
   stroke-dasharray: 6 4;
-  animation: flowDash 0.65s linear infinite reverse;
+  animation: flowDash 0.7s linear infinite reverse;
 }
 
-/* React Flow theme polish */
 .react-flow__attribution {
   display: none !important;
 }
 
-/* Print styles for PDF-style Export Report */
 @media print {
   .no-print {
     display: none !important;
   }
-  .print-only {
-    display: block !important;
-  }
   body {
     background: #ffffff !important;
-    color: #0f172a !important;
+    color: #09090b !important;
   }
   .print-card {
-    border: 1px solid #cbd5e1 !important;
+    border: 1px solid #d4d4d8 !important;
     box-shadow: none !important;
     background: #ffffff !important;
     break-inside: avoid;

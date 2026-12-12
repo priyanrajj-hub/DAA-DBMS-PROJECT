@@ -37,15 +37,14 @@ export function ExportPage({
 
   return (
     <div className="space-y-6">
-      {/* Export Controls (hidden when printing PDF) */}
       <Card className="p-5 no-print">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              Export Allocations & Printable Report
+            <h2 className="text-base font-semibold text-zinc-950 dark:text-zinc-50">
+              Export Allocations &amp; Printable Report
             </h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Download normalized CSV rosters per category or print/save the executive report as a clean PDF.
+            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              Download normalized CSV rosters per category or print/save the executive report as a PDF.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -53,7 +52,7 @@ export function ExportPage({
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
             >
               <Printer className="h-3.5 w-3.5" />
               Print / Save as PDF
@@ -67,30 +66,29 @@ export function ExportPage({
               key={k}
               href={`/api/export/csv?kind=${k}&algorithm=${algorithm}`}
               download
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
-              <Download className="h-3.5 w-3.5 text-emerald-500" />
+              <Download className="h-3.5 w-3.5 text-emerald-600" />
               Download {k} CSV
             </a>
           ))}
         </div>
       </Card>
 
-      {/* PDF-Style Printable Executive Report */}
       <Card className="print-card p-6 sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5 dark:border-slate-800">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-200 pb-5 dark:border-zinc-800">
           <div>
-            <div className="text-xs font-bold uppercase tracking-widest text-indigo-500">
-              AllocIQ Placement & Allocation Report
+            <div className="text-xs font-medium text-zinc-500">
+              AllocIQ Placement &amp; Allocation Report
             </div>
-            <h2 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
+            <h2 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
               Executive Allocation Summary — {report.algorithm}
             </h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-zinc-500">
               Generated from normalized 3NF SQLite database (<code className="font-mono">data/placement.db</code>)
             </p>
           </div>
-          <div className="text-right text-xs text-slate-500">
+          <div className="text-right text-xs text-zinc-500">
             <div>Students: <strong className="font-mono">{report.summary.total_students}</strong></div>
             <div>Openings: <strong className="font-mono">{report.summary.total_openings}</strong></div>
             <div>Total Seats: <strong className="font-mono">{report.summary.total_seats}</strong></div>
@@ -98,26 +96,25 @@ export function ExportPage({
           </div>
         </div>
 
-        {/* Branch-wise Summary by Category */}
         <div className="mt-6 grid gap-4 md:grid-cols-3">
           {report.branch_stats.map((cat) => (
             <div
               key={cat.kind}
-              className="rounded-xl border border-slate-200 p-4 dark:border-slate-800"
+              className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold">{cat.kind}</span>
+                <span className="text-xs font-semibold">{cat.kind}</span>
                 <Badge tone="emerald">{cat.matched} seated</Badge>
               </div>
               <table className="mt-3 w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-500 dark:border-slate-800">
+                  <tr className="border-b border-zinc-200 text-[10px] uppercase text-zinc-500 dark:border-zinc-800">
                     <th className="py-1">Branch</th>
                     <th className="py-1 text-right">Placed</th>
                     <th className="py-1 text-right">%</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-mono text-[11px]">
+                <tbody className="divide-y divide-zinc-100 font-mono text-[11px] dark:divide-zinc-800/60">
                   {cat.branches.map((b) => (
                     <tr key={b.branch}>
                       <td className="py-1 font-semibold">{b.branch}</td>
@@ -131,14 +128,13 @@ export function ExportPage({
           ))}
         </div>
 
-        {/* Full Allocation Roster */}
         <div className="mt-6">
-          <h3 className="mb-3 text-sm font-bold text-slate-900 dark:text-white">
+          <h3 className="mb-3 text-sm font-semibold text-zinc-950 dark:text-zinc-50">
             Complete Allocation Roster ({report.allocations.length} seats assigned)
           </h3>
-          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-100 text-[11px] font-semibold uppercase text-slate-600 dark:bg-slate-900 dark:text-slate-400">
+              <thead className="bg-zinc-50 text-[11px] font-medium text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                 <tr>
                   <th className="px-3 py-2">Category</th>
                   <th className="px-3 py-2">Roll No</th>
@@ -149,7 +145,7 @@ export function ExportPage({
                   <th className="px-3 py-2 text-center">Pref Rank</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/70">
+              <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                 {report.allocations.map((row, idx) => (
                   <tr key={`${row.kind}-${row.roll_no}-${idx}`}>
                     <td className="px-3 py-1.5 font-mono text-[11px]">{row.kind}</td>
@@ -160,7 +156,7 @@ export function ExportPage({
                     <td className="px-3 py-1.5 font-medium">
                       {row.org_name}
                       {row.is_manual_override === 1 && (
-                        <span className="ml-1.5 text-[10px] font-semibold text-amber-500">(Override)</span>
+                        <span className="ml-1.5 text-[10px] font-semibold text-amber-600">(Override)</span>
                       )}
                     </td>
                     <td className="px-3 py-1.5 text-center font-mono">

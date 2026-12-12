@@ -45,39 +45,41 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((t) => {
           const styles =
             t.kind === "error"
-              ? "border-rose-500/40 bg-rose-950/95 text-rose-50 dark:bg-rose-950/95"
+              ? "border-rose-200 bg-white text-zinc-900 dark:border-rose-900 dark:bg-zinc-900 dark:text-zinc-100"
               : t.kind === "success"
-                ? "border-emerald-500/40 bg-emerald-950/95 text-emerald-50"
-                : "border-sky-500/40 bg-slate-900/95 text-slate-50";
+                ? "border-emerald-200 bg-white text-zinc-900 dark:border-emerald-900 dark:bg-zinc-900 dark:text-zinc-100"
+                : "border-zinc-200 bg-white text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100";
           const Icon =
             t.kind === "error" ? AlertTriangle : t.kind === "success" ? CheckCircle2 : Info;
           const iconColor =
             t.kind === "error"
-              ? "text-rose-400"
+              ? "text-rose-600 dark:text-rose-400"
               : t.kind === "success"
-                ? "text-emerald-400"
-                : "text-sky-400";
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-sky-600 dark:text-sky-400";
 
           return (
             <div
               key={t.id}
               role="alert"
-              className={`flex items-start gap-3 rounded-xl border p-3.5 shadow-xl backdrop-blur ${styles}`}
+              className={`flex items-start gap-3 rounded-xl border p-3.5 shadow-lg ${styles}`}
             >
-              <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${iconColor}`} />
+              <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`} />
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold">{t.title}</div>
+                <div className="text-xs font-semibold">{t.title}</div>
                 {t.message && (
-                  <p className="mt-0.5 text-xs leading-relaxed opacity-90">{t.message}</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+                    {t.message}
+                  </p>
                 )}
               </div>
               <button
                 type="button"
                 onClick={() => dismiss(t.id)}
                 aria-label="Dismiss notification"
-                className="rounded-lg p-1 opacity-70 transition hover:bg-white/10 hover:opacity-100"
+                className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
               >
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
           );

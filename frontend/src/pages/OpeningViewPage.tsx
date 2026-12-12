@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Users } from "lucide-react";
 import { api } from "../api/client";
 import { CompanyLogo } from "../components/CompanyLogo";
+import { StudentAvatar } from "../components/StudentAvatar";
 import {
   AlgorithmSelect,
   Badge,
@@ -78,9 +79,9 @@ export function OpeningViewPage({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Badge tone="indigo">{openings.length} {category} Openings</Badge>
+        <Badge tone="slate">{openings.length} {category} Openings</Badge>
         <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-500 dark:text-slate-400">Seated Roster Algorithm:</span>
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">Seated Roster Algorithm:</span>
           <AlgorithmSelect value={algorithm} onChange={onAlgorithmChange} id="opening-algo" />
         </div>
       </div>
@@ -95,10 +96,10 @@ export function OpeningViewPage({
                   key={op.opening_id}
                   type="button"
                   onClick={() => setSelectedId(op.opening_id)}
-                  className={`w-full rounded-xl border px-3 py-2.5 text-left transition ${
+                  className={`w-full rounded-lg border px-3 py-2.5 text-left transition ${
                     active
-                      ? "border-indigo-500 bg-indigo-500/10"
-                      : "border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-900/60"
+                      ? "border-zinc-900 bg-zinc-50 dark:border-zinc-200 dark:bg-zinc-900"
+                      : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900/60"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -110,7 +111,7 @@ export function OpeningViewPage({
                         kind={op.kind}
                         size="sm"
                       />
-                      <span className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                      <span className="truncate text-xs font-semibold text-zinc-950 dark:text-zinc-50">
                         {op.org_name}
                       </span>
                     </div>
@@ -119,11 +120,11 @@ export function OpeningViewPage({
                     </span>
                   </div>
                   {op.title && (
-                    <div className="mt-0.5 truncate text-[11px] text-slate-500">{op.title}</div>
+                    <div className="mt-1 truncate text-[11px] text-zinc-500">{op.title}</div>
                   )}
                   <div className="mt-2 flex items-center justify-between">
                     <SeatDots filled={op.filled} capacity={op.capacity} />
-                    <span className="text-[10px] text-slate-400">{op.eligible_applicants} applicants</span>
+                    <span className="text-[10px] text-zinc-400">{op.eligible_applicants} applicants</span>
                   </div>
                 </button>
               );
@@ -148,16 +149,16 @@ export function OpeningViewPage({
                     />
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                        <h2 className="text-lg font-semibold text-zinc-950 dark:text-zinc-50">
                           {detail.opening.org_name}
                         </h2>
-                        <Badge tone="cyan">{detail.opening.kind}</Badge>
+                        <Badge tone="slate">{detail.opening.kind}</Badge>
                         {detail.opening.package_display && (
                           <Badge tone="emerald">{detail.opening.package_display}</Badge>
                         )}
                         {detail.opening.title && <Badge tone="slate">{detail.opening.title}</Badge>}
                       </div>
-                      <div className="mt-2 flex flex-wrap gap-2 text-xs text-slate-600 dark:text-slate-300">
+                      <div className="mt-2 flex flex-wrap gap-2 text-xs text-zinc-600 dark:text-zinc-300">
                         <span>Min CGPA: <strong className="font-mono">{detail.opening.min_cgpa.toFixed(1)}</strong></span>
                         <span>·</span>
                         <span>
@@ -178,7 +179,7 @@ export function OpeningViewPage({
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="font-mono text-lg font-bold tabular-nums text-emerald-500">
+                    <div className="font-mono text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
                       {detail.opening.filled} / {detail.opening.capacity} seats
                     </div>
                     <div className="mt-1 flex justify-end">
@@ -188,9 +189,9 @@ export function OpeningViewPage({
                 </div>
 
                 <div className="mt-4 flex flex-wrap items-center gap-1.5">
-                  <span className="mr-1 text-xs font-semibold text-slate-500">Required Skills:</span>
+                  <span className="mr-1 text-xs font-medium text-zinc-500">Required Skills:</span>
                   {detail.opening.skills.map((s) => (
-                    <Badge key={s} tone="indigo">
+                    <Badge key={s} tone="slate">
                       {s}
                     </Badge>
                   ))}
@@ -198,16 +199,14 @@ export function OpeningViewPage({
               </Card>
 
               <Card className="overflow-hidden">
-                <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+                <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3.5 dark:border-zinc-800">
                   <div className="flex items-center gap-2">
-                    <Users className="h-4 w-4 text-indigo-500" />
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    <Users className="h-4 w-4 text-zinc-500" />
+                    <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
                       Eligible Applicants Ranked by Company Score ({detail.applicants.length})
                     </h3>
                   </div>
-                  <Badge tone="emerald">
-                    Score = 50·(skill coverage) + 5·CGPA
-                  </Badge>
+                  <Badge tone="slate">Score = 50·(skill coverage) + 5·CGPA</Badge>
                 </div>
 
                 {detail.applicants.length === 0 ? (
@@ -220,7 +219,7 @@ export function OpeningViewPage({
                 ) : (
                   <div className="max-h-[520px] overflow-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="sticky top-0 bg-slate-100 text-[11px] font-semibold uppercase text-slate-600 dark:bg-slate-900 dark:text-slate-400">
+                      <thead className="sticky top-0 bg-zinc-50 text-[11px] font-medium text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                         <tr>
                           <th className="px-4 py-2.5">Rank</th>
                           <th className="px-4 py-2.5">Student</th>
@@ -232,21 +231,26 @@ export function OpeningViewPage({
                           <th className="px-4 py-2.5">Status ({algorithm})</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80">
+                      <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                         {detail.applicants.map((ap, idx) => (
                           <tr
                             key={ap.student_id}
                             onClick={() => onSelectStudent(ap.student_id)}
-                            className={`cursor-pointer transition hover:bg-indigo-500/5 ${
-                              ap.seated ? "bg-emerald-500/5" : ""
+                            className={`cursor-pointer transition hover:bg-zinc-50 dark:hover:bg-zinc-900/50 ${
+                              ap.seated ? "bg-emerald-50/40 dark:bg-emerald-950/15" : ""
                             }`}
                           >
-                            <td className="px-4 py-2.5 font-mono text-slate-500">#{idx + 1}</td>
+                            <td className="px-4 py-2.5 font-mono text-zinc-500">#{idx + 1}</td>
                             <td className="px-4 py-2.5">
-                              <div className="font-semibold text-slate-900 dark:text-white">
-                                {ap.name}
+                              <div className="flex items-center gap-2.5">
+                                <StudentAvatar name={ap.name} studentId={ap.student_id} size="xs" />
+                                <div>
+                                  <div className="font-semibold text-zinc-950 dark:text-zinc-100">
+                                    {ap.name}
+                                  </div>
+                                  <div className="font-mono text-[10px] text-zinc-500">{ap.roll_no}</div>
+                                </div>
                               </div>
-                              <div className="font-mono text-[10px] text-slate-500">{ap.roll_no}</div>
                             </td>
                             <td className="px-4 py-2.5">
                               <Badge tone="slate">{ap.branch}</Badge>
@@ -260,7 +264,7 @@ export function OpeningViewPage({
                             <td className="px-4 py-2.5 text-right font-mono">
                               {ap.pref_rank ? `#${ap.pref_rank}` : "Override"}
                             </td>
-                            <td className="px-4 py-2.5 text-right font-mono font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
+                            <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums">
                               {ap.score}
                             </td>
                             <td className="px-4 py-2.5">
@@ -272,7 +276,7 @@ export function OpeningViewPage({
                                   {ap.is_manual_override && <Badge tone="amber">Override</Badge>}
                                 </div>
                               ) : (
-                                <span className="text-slate-400">Not seated here</span>
+                                <span className="text-zinc-400">Not seated</span>
                               )}
                             </td>
                           </tr>

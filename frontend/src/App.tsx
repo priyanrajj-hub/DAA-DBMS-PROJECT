@@ -17,8 +17,8 @@ export function App() {
   const [category, setCategory] = useState<CategoryKind>("PLACEMENT");
   const [algorithm, setAlgorithm] = useState<AlgorithmName>("MinCostMaxFlow");
   const [darkMode, setDarkMode] = useState<boolean>(() => {
-    const saved = localStorage.getItem("allociq-theme");
-    return saved ? saved === "dark" : true;
+    const saved = localStorage.getItem("allociq-theme-v2");
+    return saved ? saved === "dark" : false;
   });
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
   const [selectedOpeningId, setSelectedOpeningId] = useState<number | null>(null);
@@ -28,10 +28,10 @@ export function App() {
     const root = document.documentElement;
     if (darkMode) {
       root.classList.add("dark");
-      localStorage.setItem("allociq-theme", "dark");
+      localStorage.setItem("allociq-theme-v2", "dark");
     } else {
       root.classList.remove("dark");
-      localStorage.setItem("allociq-theme", "light");
+      localStorage.setItem("allociq-theme-v2", "light");
     }
   }, [darkMode]);
 

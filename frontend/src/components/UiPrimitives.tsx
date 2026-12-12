@@ -11,7 +11,7 @@ export function Card({
 }) {
   return (
     <div
-      className={`rounded-2xl border border-slate-200/90 bg-white/95 shadow-[0_8px_30px_rgb(15,23,42,0.06)] backdrop-blur-md transition-all duration-200 dark:border-slate-800/80 dark:bg-[#0f1624]/90 dark:shadow-[0_12px_32px_rgba(2,6,23,0.45)] ${className}`}
+      className={`rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#111113] ${className}`}
     >
       {children}
     </div>
@@ -23,37 +23,29 @@ export function KpiCard({
   value,
   subtext,
   icon,
-  accent = "indigo",
 }: {
   label: string;
   value: string | number;
   subtext?: string;
   icon?: React.ReactNode;
-  accent?: "indigo" | "emerald" | "cyan" | "amber" | "rose";
+  accent?: string;
 }) {
-  const accentMap = {
-    indigo: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20",
-    emerald: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
-    cyan: "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/20",
-    amber: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
-    rose: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20",
-  };
   return (
-    <Card className="p-4 sm:p-5 hover:-translate-y-0.5 hover:border-indigo-500/35">
+    <Card className="p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            {label}
-          </p>
-          <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
+          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{label}</p>
+          <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums text-zinc-950 dark:text-zinc-50">
             {value}
           </p>
           {subtext && (
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{subtext}</p>
+            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{subtext}</p>
           )}
         </div>
         {icon && (
-          <div className={`rounded-xl border p-2.5 ${accentMap[accent]}`}>{icon}</div>
+          <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-2 text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+            {icon}
+          </div>
         )}
       </div>
     </Card>
@@ -70,16 +62,16 @@ export function Badge({
   className?: string;
 }) {
   const toneStyles = {
-    slate: "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700",
-    indigo: "bg-indigo-500/10 text-indigo-700 border-indigo-500/25 dark:text-indigo-300",
-    emerald: "bg-emerald-500/10 text-emerald-700 border-emerald-500/25 dark:text-emerald-300",
-    amber: "bg-amber-500/10 text-amber-700 border-amber-500/25 dark:text-amber-300",
-    rose: "bg-rose-500/10 text-rose-700 border-rose-500/25 dark:text-rose-300",
-    cyan: "bg-cyan-500/10 text-cyan-700 border-cyan-500/25 dark:text-cyan-300",
+    slate: "bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800/80 dark:text-zinc-300 dark:border-zinc-700",
+    indigo: "bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:border-zinc-100",
+    emerald: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70",
+    amber: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70",
+    rose: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/70",
+    cyan: "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/70",
   };
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${toneStyles[tone]} ${className}`}
+      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${toneStyles[tone]} ${className}`}
     >
       {children}
     </span>
@@ -103,18 +95,18 @@ export function SeatDots({
         return (
           <span
             key={i}
-            className={`h-2.5 w-2.5 rounded-full transition-all duration-300 ${
+            className={`h-2 w-2 rounded-full transition-colors duration-200 ${
               isFilled
                 ? highlight
-                  ? "bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,0.8)]"
-                  : "bg-emerald-500 dark:bg-emerald-400"
-                : "border border-slate-300 bg-transparent dark:border-slate-600"
+                  ? "bg-sky-600 dark:bg-sky-400"
+                  : "bg-emerald-600 dark:bg-emerald-400"
+                : "border border-zinc-300 bg-transparent dark:border-zinc-600"
             }`}
           />
         );
       })}
       {capacity > maxShow && (
-        <span className="text-[10px] font-mono text-slate-400">+{capacity - maxShow}</span>
+        <span className="text-[10px] font-mono text-zinc-400">+{capacity - maxShow}</span>
       )}
     </div>
   );
@@ -131,7 +123,7 @@ export function CategorySwitch({
     <div
       role="tablist"
       aria-label="Allocation category"
-      className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900/90"
+      className="inline-flex rounded-lg border border-zinc-200 bg-zinc-100/80 p-0.5 dark:border-zinc-800 dark:bg-zinc-900"
     >
       {CATEGORIES.map((k) => {
         const active = value === k;
@@ -142,10 +134,10 @@ export function CategorySwitch({
             type="button"
             aria-selected={active}
             onClick={() => onChange(k)}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold tracking-wide transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            className={`rounded-md px-3 py-1 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
               active
-                ? "bg-white text-indigo-600 shadow-sm dark:bg-indigo-600 dark:text-white"
-                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                ? "bg-white text-zinc-950 shadow-2xs dark:bg-zinc-800 dark:text-white"
+                : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
             }`}
           >
             {k}
@@ -170,7 +162,7 @@ export function AlgorithmSelect({
       id={id}
       value={value}
       onChange={(e) => onChange(e.target.value as AlgorithmName)}
-      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 shadow-sm transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+      className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-900 transition focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
     >
       {ALGORITHMS.map((a) => (
         <option key={a.id} value={a.id}>
@@ -183,8 +175,8 @@ export function AlgorithmSelect({
 
 export function LoadingState({ label = "Loading AllocIQ data..." }: { label?: string }) {
   return (
-    <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-200 p-8 text-slate-500 dark:border-slate-800 dark:text-slate-400">
-      <Loader2 className="h-7 w-7 animate-spin text-indigo-500" />
+    <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-zinc-200 p-8 text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+      <Loader2 className="h-6 w-6 animate-spin text-zinc-600 dark:text-zinc-300" />
       <p className="text-sm font-medium">{label}</p>
     </div>
   );
@@ -200,18 +192,18 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/5 p-8 text-center"
+      className="flex flex-col items-center justify-center gap-3 rounded-xl border border-rose-200 bg-rose-50/70 p-8 text-center dark:border-rose-900/50 dark:bg-rose-950/20"
     >
-      <AlertCircle className="h-8 w-8 text-rose-500" />
+      <AlertCircle className="h-7 w-7 text-rose-600 dark:text-rose-400" />
       <div>
-        <p className="text-sm font-semibold text-rose-600 dark:text-rose-400">Unable to load view</p>
-        <p className="mt-1 max-w-md text-xs text-slate-600 dark:text-slate-400">{message}</p>
+        <p className="text-sm font-semibold text-rose-700 dark:text-rose-300">Unable to load view</p>
+        <p className="mt-1 max-w-md text-xs text-zinc-600 dark:text-zinc-400">{message}</p>
       </div>
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
+          className="rounded-lg bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
         >
           Retry
         </button>
@@ -228,11 +220,11 @@ export function EmptyState({
   description?: string;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-200 p-8 text-center dark:border-slate-800">
-      <Inbox className="h-7 w-7 text-slate-400" />
-      <p className="text-sm font-medium text-slate-700 dark:text-slate-300">{title}</p>
+    <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-200 p-8 text-center dark:border-zinc-800">
+      <Inbox className="h-6 w-6 text-zinc-400" />
+      <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">{title}</p>
       {description && (
-        <p className="max-w-md text-xs text-slate-500 dark:text-slate-400">{description}</p>
+        <p className="max-w-md text-xs text-zinc-500 dark:text-zinc-400">{description}</p>
       )}
     </div>
   );

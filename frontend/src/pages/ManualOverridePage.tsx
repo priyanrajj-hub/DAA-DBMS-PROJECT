@@ -85,20 +85,19 @@ export function ManualOverridePage({
 
   return (
     <div className="space-y-6">
-      {/* Control Banner */}
       <Card className="p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <Badge tone="indigo">Trigger-Protected Allocation Editor</Badge>
+              <Badge tone="slate">Trigger-Protected Allocation Editor</Badge>
               <Badge tone="emerald">
-                <ShieldCheck className="h-3 w-3" /> trg_capacity & trg_capacity_update Active
+                <ShieldCheck className="h-3 w-3" /> trg_capacity &amp; trg_capacity_update Active
               </Badge>
             </div>
-            <h2 className="mt-2 text-base font-bold text-slate-900 dark:text-white">
+            <h2 className="mt-2 text-base font-semibold text-zinc-950 dark:text-zinc-50">
               Manual Seat Override ({category} · Run #{context.run.run_id})
             </h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
               Reassign students manually or test the SQLite capacity trigger by attempting to move a student into a full opening.
             </p>
           </div>
@@ -107,7 +106,7 @@ export function ManualOverridePage({
 
         <div className="mt-5 grid gap-4 md:grid-cols-12">
           <div className="md:col-span-5">
-            <label htmlFor="ovr-student" className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label htmlFor="ovr-student" className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-300">
               1. Select Student
             </label>
             <input
@@ -115,13 +114,13 @@ export function ManualOverridePage({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filter roll no or name..."
-              className="mb-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+              className="mb-2 w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
             />
             <select
               id="ovr-student"
               value={selectedStudentId}
               onChange={(e) => setSelectedStudentId(Number(e.target.value))}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+              className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-900"
             >
               {filteredStudents.map((s) => (
                 <option key={s.student_id} value={s.student_id}>
@@ -133,14 +132,14 @@ export function ManualOverridePage({
           </div>
 
           <div className="md:col-span-5">
-            <label htmlFor="ovr-opening" className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label htmlFor="ovr-opening" className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-300">
               2. Target Opening ({category})
             </label>
             <select
               id="ovr-opening"
               value={selectedOpeningId}
               onChange={(e) => setSelectedOpeningId(Number(e.target.value))}
-              className="mt-9 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+              className="mt-9 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-900"
             >
               {context.openings.map((o) => {
                 const full = o.filled >= o.capacity;
@@ -158,7 +157,7 @@ export function ManualOverridePage({
               type="button"
               disabled={submitting || selectedStudentId === "" || selectedOpeningId === ""}
               onClick={() => void handleMove(Number(selectedOpeningId))}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-2 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
             >
               <ArrowRightLeft className="h-3.5 w-3.5" />
               Move Student
@@ -167,7 +166,7 @@ export function ManualOverridePage({
               type="button"
               disabled={submitting || !selectedStudent?.current_opening_id}
               onClick={() => void handleMove(null)}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
             >
               <UserMinus className="h-3.5 w-3.5" />
               Unassign
@@ -176,9 +175,9 @@ export function ManualOverridePage({
         </div>
 
         {fullOpening && selectedStudent && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs">
-            <span className="text-amber-800 dark:text-amber-200">
-              Want to demonstrate the DBMS trigger live? Click to try seating{" "}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs dark:border-amber-900/50 dark:bg-amber-950/30">
+            <span className="text-amber-900 dark:text-amber-200">
+              Want to verify the SQLite trigger live? Attempt to seat{" "}
               <strong>{selectedStudent.name}</strong> into full opening <strong>{fullOpening.org_name}</strong> ({fullOpening.filled}/{fullOpening.capacity}).
             </span>
             <button
@@ -188,7 +187,7 @@ export function ManualOverridePage({
                 setSelectedOpeningId(fullOpening.opening_id);
                 void handleMove(fullOpening.opening_id);
               }}
-              className="rounded-lg bg-amber-500 px-3 py-1 font-semibold text-slate-950 hover:bg-amber-400"
+              className="rounded-md bg-amber-600 px-3 py-1 font-medium text-white hover:bg-amber-500"
             >
               Test DB Capacity Trigger
             </button>
@@ -198,20 +197,19 @@ export function ManualOverridePage({
         {triggerError && (
           <div
             role="alert"
-            className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-xs text-rose-700 dark:text-rose-200"
+            className="mt-4 flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
             <div>
-              <div className="font-bold">Database Integrity Error (409 Conflict)</div>
+              <div className="font-semibold">Database Integrity Error (409 Conflict)</div>
               <div className="mt-0.5">{triggerError}</div>
             </div>
           </div>
         )}
       </Card>
 
-      {/* Live Opening Capacities */}
       <Card className="p-5">
-        <h3 className="mb-3 text-sm font-bold text-slate-900 dark:text-white">
+        <h3 className="mb-3 text-sm font-semibold text-zinc-950 dark:text-zinc-50">
           Live Opening Seat Capacities ({category} · {algorithm})
         </h3>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -222,10 +220,10 @@ export function ManualOverridePage({
                 key={o.opening_id}
                 type="button"
                 onClick={() => setSelectedOpeningId(o.opening_id)}
-                className={`rounded-xl border p-3 text-left transition ${
+                className={`rounded-lg border p-3 text-left transition ${
                   Number(selectedOpeningId) === o.opening_id
-                    ? "border-indigo-500 bg-indigo-500/10"
-                    : "border-slate-200 hover:border-slate-300 dark:border-slate-800"
+                    ? "border-zinc-900 bg-zinc-50 dark:border-zinc-200 dark:bg-zinc-900"
+                    : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-800"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -237,7 +235,7 @@ export function ManualOverridePage({
                       kind={o.kind}
                       size="sm"
                     />
-                    <span className="truncate text-xs font-bold">{o.org_name}</span>
+                    <span className="truncate text-xs font-semibold">{o.org_name}</span>
                   </div>
                   <Badge tone={full ? "rose" : "emerald"}>
                     {o.filled}/{o.capacity}

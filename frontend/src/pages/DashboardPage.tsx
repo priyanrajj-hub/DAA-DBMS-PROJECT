@@ -10,17 +10,16 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Award, Briefcase, CheckCircle2, Layers, ShieldAlert, Sparkles, Users } from "lucide-react";
+import { ArrowRight, Globe2, ShieldAlert } from "lucide-react";
 import { api } from "../api/client";
-import { Bipartite3DHero } from "../components/Bipartite3DHero";
 import { CompanyLogo } from "../components/CompanyLogo";
+import { StudentAvatar } from "../components/StudentAvatar";
 import {
   AlgorithmSelect,
   Badge,
   Card,
   EmptyState,
   ErrorState,
-  KpiCard,
   LoadingState,
   SeatDots,
 } from "../components/UiPrimitives";
@@ -81,94 +80,174 @@ export function DashboardPage({
   });
 
   const branches = Array.from(new Set(branch_placement.map((b) => b.branch)));
+  const partnerSample = opening_fill_rates.slice(0, 6);
 
   return (
     <div className="space-y-6">
-      {/* Control strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="indigo">{category} Snapshot</Badge>
-          <Badge tone="emerald">
-            <Sparkles className="h-3 w-3" /> {kpis.quality_repairs} ETL Repairs Logged
-          </Badge>
+      {/* Editorial Campus Overview Header with Real Photography */}
+      <Card className="overflow-hidden">
+        <div className="grid lg:grid-cols-12">
+          <div className="flex flex-col justify-between p-5 sm:p-6 lg:col-span-7">
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200">
+                  <span className="h-2 w-2 rounded-full bg-emerald-600" />
+                  Academic Placement Cycle 2025–26
+                </span>
+                <span>·</span>
+                <span>{kpis.quality_repairs} ETL repairs audited</span>
+              </div>
+
+              <h2 className="mt-2.5 text-xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50 sm:text-2xl">
+                Campus Placement &amp; Seat Allocation Overview
+              </h2>
+              <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                Managing {kpis.total_students} eligible students across {kpis.total_openings} openings (
+                {kpis.total_seats} seats) with real-time eligibility auditing and exact flow matching.
+              </p>
+
+              {/* Partner Company Logos Row */}
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {partnerSample.map((op) => (
+                  <button
+                    key={op.opening_id}
+                    type="button"
+                    onClick={() => onSelectOpening(op.opening_id)}
+                    className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50/70 px-2.5 py-1 text-xs font-medium text-zinc-700 transition hover:border-zinc-300 hover:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-zinc-700"
+                  >
+                    <CompanyLogo
+                      orgName={op.org_name}
+                      logoUrl={op.logo_url}
+                      brandColor={op.brand_color}
+                      kind={op.kind}
+                      size="sm"
+                    />
+                    <span>{op.org_name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onOpenLab}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+                >
+                  Open Matching Lab
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenDataStudio}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                >
+                  <Globe2 className="h-3.5 w-3.5 text-zinc-500" />
+                  Import Online Dataset
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <label htmlFor="dash-algo" className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Solver:
+                </label>
+                <AlgorithmSelect id="dash-algo" value={algorithm} onChange={onAlgorithmChange} />
+              </div>
+            </div>
+          </div>
+
+          <div className="relative min-h-[210px] border-t border-zinc-200 lg:col-span-5 lg:border-l lg:border-t-0 dark:border-zinc-800">
+            <img
+              src="/images/campus-banner.jpg"
+              alt="Engineering university campus courtyard"
+              className="h-full w-full object-cover"
+            />
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent px-4 py-3 text-white">
+              <div className="text-xs font-medium">
+                Career Development &amp; Placement Cell
+              </div>
+              <div className="text-[11px] text-white/80">
+                {category} · {kpis.placed_count} of {kpis.kind_seats} seats filled ({kpis.seat_utilization_pct}%)
+              </div>
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <label htmlFor="dash-algo" className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Active Algorithm:
-          </label>
-          <AlgorithmSelect id="dash-algo" value={algorithm} onChange={onAlgorithmChange} />
+      </Card>
+
+      {/* Unified 4-Cell KPI Strip (Stripe/Vercel style) */}
+      <Card className="grid divide-y divide-zinc-200 sm:grid-cols-2 sm:divide-y-0 sm:divide-x xl:grid-cols-4 dark:divide-zinc-800">
+        <div className="p-4 sm:p-5">
+          <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Students Cleaned</div>
+          <div className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums">
+            {kpis.total_students}
+          </div>
+          <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            Across {branches.length} normalized branches
+          </div>
         </div>
-      </div>
+        <div className="p-4 sm:p-5">
+          <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            {category} Openings
+          </div>
+          <div className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums">
+            {kpis.kind_openings}{" "}
+            <span className="text-sm font-normal text-zinc-500">({kpis.kind_seats} seats)</span>
+          </div>
+          <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            {kpis.total_openings} total openings / {kpis.total_seats} seats
+          </div>
+        </div>
+        <div className="p-4 sm:p-5">
+          <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            {category} Placed
+          </div>
+          <div className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums text-emerald-700 dark:text-emerald-400">
+            {kpis.placed_count}{" "}
+            <span className="text-sm font-normal text-zinc-500">({kpis.placement_rate_pct}%)</span>
+          </div>
+          <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            {kpis.seat_utilization_pct}% of {category.toLowerCase()} seats filled
+          </div>
+        </div>
+        <div className="p-4 sm:p-5">
+          <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+            Preference &amp; Stability
+          </div>
+          <div className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums">
+            {kpis.avg_rank !== null ? `Avg #${kpis.avg_rank.toFixed(2)}` : "—"}
+          </div>
+          <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            {kpis.top_choice} top-1 choices · {kpis.blocking_pairs} blocking pairs
+          </div>
+        </div>
+      </Card>
 
-      {/* Interactive 3D Bipartite Topology Hero */}
-      <Bipartite3DHero
-        data={data}
-        category={category}
-        onOpenLab={onOpenLab}
-        onOpenDataStudio={onOpenDataStudio}
-      />
-
-      {/* Executive KPIs */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard
-          label="Students Cleaned"
-          value={kpis.total_students}
-          subtext={`Across ${branches.length} branches (3NF SQLite)`}
-          icon={<Users className="h-5 w-5" />}
-          accent="indigo"
-        />
-        <KpiCard
-          label={`${category} Openings`}
-          value={`${kpis.kind_openings} (${kpis.kind_seats} seats)`}
-          subtext={`${kpis.total_openings} total openings / ${kpis.total_seats} total seats`}
-          icon={<Briefcase className="h-5 w-5" />}
-          accent="cyan"
-        />
-        <KpiCard
-          label={`${category} Placed`}
-          value={`${kpis.placed_count} (${kpis.placement_rate_pct}%)`}
-          subtext={`${kpis.seat_utilization_pct}% of ${category.toLowerCase()} seats filled`}
-          icon={<CheckCircle2 className="h-5 w-5" />}
-          accent="emerald"
-        />
-        <KpiCard
-          label="Preference & Stability"
-          value={kpis.avg_rank !== null ? `Avg #${kpis.avg_rank.toFixed(2)}` : "—"}
-          subtext={`${kpis.top_choice} top-1 choices · ${kpis.blocking_pairs} blocking pairs`}
-          icon={<Award className="h-5 w-5" />}
-          accent="amber"
-        />
-      </div>
-
-      {/* Multi-category quick summary */}
+      {/* Multi-category Summary */}
       <div className="grid gap-4 md:grid-cols-3">
         {category_summary.map((cat) => (
           <Card
             key={cat.kind}
-            className={`p-4 transition ${
-              cat.kind === category ? "ring-2 ring-indigo-500/60" : ""
+            className={`p-4 ${
+              cat.kind === category ? "border-zinc-900 dark:border-zinc-300" : ""
             }`}
           >
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Layers className="h-4 w-4 text-indigo-500" />
-                <span className="text-xs font-bold tracking-wide text-slate-700 dark:text-slate-200">
-                  {cat.kind}
-                </span>
-              </div>
-              <Badge tone={cat.kind === category ? "indigo" : "slate"}>
+              <span className="text-xs font-semibold tracking-wide text-zinc-800 dark:text-zinc-200">
+                {cat.kind}
+              </span>
+              <span className="font-mono text-xs text-zinc-500 tabular-nums">
                 {cat.placed} / {cat.seats} seats
-              </Badge>
+              </span>
             </div>
-            <div className="mt-3 flex items-baseline justify-between">
-              <span className="text-xl font-bold tabular-nums">{cat.rate_pct}%</span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-2.5 flex items-baseline justify-between">
+              <span className="text-xl font-semibold tabular-nums">{cat.rate_pct}%</span>
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 {cat.openings} openings · {cat.top_choice} #1 picks
               </span>
             </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all"
+                className="h-full rounded-full bg-emerald-600 dark:bg-emerald-500 transition-all"
                 style={{ width: `${Math.min(100, cat.seats ? (100 * cat.placed) / cat.seats : 0)}%` }}
               />
             </div>
@@ -181,14 +260,14 @@ export function DashboardPage({
         <Card className="p-5">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
                 Opening Seat Fill Rate ({category})
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              </h3>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 Filled vs capacity across all {opening_fill_rates.length} openings
               </p>
             </div>
-            <Badge tone="emerald">{algorithm}</Badge>
+            <Badge tone="slate">{algorithm}</Badge>
           </div>
           <div className="h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -196,22 +275,22 @@ export function DashboardPage({
                 data={opening_fill_rates}
                 margin={{ top: 8, right: 12, left: 0, bottom: 52 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.25} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#a1a1aa" opacity={0.25} />
                 <XAxis
                   dataKey="org_name"
                   angle={-35}
                   textAnchor="end"
                   interval={0}
                   height={64}
-                  tick={{ fontSize: 10, fill: "#94a3b8" }}
+                  tick={{ fontSize: 10, fill: "#71717a" }}
                 />
-                <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} unit="%" domain={[0, 100]} />
+                <YAxis tick={{ fontSize: 11, fill: "#71717a" }} unit="%" domain={[0, 100]} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#334155",
-                    borderRadius: "12px",
-                    color: "#f8fafc",
+                    backgroundColor: "#18181b",
+                    borderColor: "#3f3f46",
+                    borderRadius: "8px",
+                    color: "#fafafa",
                     fontSize: "12px",
                   }}
                   formatter={(value: number, _name, item) => [
@@ -219,16 +298,16 @@ export function DashboardPage({
                     "Fill Rate",
                   ]}
                 />
-                <Bar dataKey="fill_pct" radius={[6, 6, 0, 0]}>
+                <Bar dataKey="fill_pct" radius={[4, 4, 0, 0]}>
                   {opening_fill_rates.map((entry) => (
                     <Cell
                       key={entry.opening_id}
                       fill={
                         entry.fill_pct >= 100
-                          ? "#10b981"
+                          ? "#059669"
                           : entry.fill_pct >= 50
-                            ? "#6366f1"
-                            : "#f59e0b"
+                            ? "#0284c7"
+                            : "#d97706"
                       }
                     />
                   ))}
@@ -241,46 +320,46 @@ export function DashboardPage({
         <Card className="p-5">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
                 Branch-wise Placement Breakdown ({category})
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              </h3>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 Placed vs unplaced students per normalized academic branch
               </p>
             </div>
-            <Badge tone="cyan">{branches.length} Branches</Badge>
+            <Badge tone="slate">{branches.length} Branches</Badge>
           </div>
           <div className="h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={branch_placement} margin={{ top: 8, right: 12, left: 0, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.25} />
-                <XAxis dataKey="branch" tick={{ fontSize: 11, fill: "#94a3b8" }} />
-                <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#a1a1aa" opacity={0.25} />
+                <XAxis dataKey="branch" tick={{ fontSize: 11, fill: "#71717a" }} />
+                <YAxis tick={{ fontSize: 11, fill: "#71717a" }} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "#0f172a",
-                    borderColor: "#334155",
-                    borderRadius: "12px",
-                    color: "#f8fafc",
+                    backgroundColor: "#18181b",
+                    borderColor: "#3f3f46",
+                    borderRadius: "8px",
+                    color: "#fafafa",
                     fontSize: "12px",
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: "12px" }} />
-                <Bar dataKey="placed" name="Placed" stackId="a" fill="#10b981" radius={[0, 0, 0, 0]} />
-                <Bar dataKey="unplaced" name="Unplaced" stackId="a" fill="#475569" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="placed" name="Placed" stackId="a" fill="#059669" />
+                <Bar dataKey="unplaced" name="Unplaced" stackId="a" fill="#a1a1aa" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
       </div>
 
-      {/* Seat Capacity Grid + Unplaced Students */}
+      {/* Seat Capacity Matrix + Unplaced Students */}
       <div className="grid gap-6 xl:grid-cols-12">
         <Card className="p-5 xl:col-span-5">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+          <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
             Opening Capacity Matrix ({category})
-          </h2>
-          <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
+          </h3>
+          <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">
             Click any opening to inspect applicants ranked by company score
           </p>
           <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
@@ -289,7 +368,7 @@ export function DashboardPage({
                 key={op.opening_id}
                 type="button"
                 onClick={() => onSelectOpening(op.opening_id)}
-                className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2.5 text-left transition hover:border-indigo-500/50 hover:bg-indigo-500/5 dark:border-slate-800"
+                className="flex w-full items-center justify-between gap-3 rounded-lg border border-zinc-200 px-3 py-2.5 text-left transition hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:border-zinc-700 dark:hover:bg-zinc-900"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   <CompanyLogo
@@ -301,16 +380,16 @@ export function DashboardPage({
                   />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      <span className="truncate text-xs font-semibold text-zinc-950 dark:text-zinc-100">
                         {op.org_name}
                       </span>
                       {op.package_display && (
-                        <span className="rounded bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-indigo-500 dark:text-indigo-300">
+                        <span className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                           {op.package_display}
                         </span>
                       )}
                     </div>
-                    <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
                       Min CGPA {op.min_cgpa.toFixed(1)} · Max BL {op.max_backlogs === 99 ? "Any" : op.max_backlogs}
                       {op.location ? ` · ${op.location}` : ""}
                     </div>
@@ -318,7 +397,7 @@ export function DashboardPage({
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
                   <SeatDots filled={op.filled} capacity={op.capacity} />
-                  <span className="w-11 text-right font-mono text-xs font-semibold tabular-nums">
+                  <span className="w-10 text-right font-mono text-xs font-semibold tabular-nums">
                     {op.filled}/{op.capacity}
                   </span>
                 </div>
@@ -330,10 +409,10 @@ export function DashboardPage({
         <Card className="p-5 xl:col-span-7">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
                 Unplaced Students ({filteredUnplaced.length})
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              </h3>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 Students without a seat in {category} under {algorithm}. Click a row for diagnostics.
               </p>
             </div>
@@ -344,13 +423,13 @@ export function DashboardPage({
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search roll or name..."
                 aria-label="Search unplaced students"
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
+                className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900"
               />
               <select
                 value={branchFilter}
                 onChange={(e) => setBranchFilter(e.target.value)}
                 aria-label="Filter unplaced students by branch"
-                className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+                className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
               >
                 <option value="ALL">All Branches</option>
                 {branches.map((b) => (
@@ -368,29 +447,33 @@ export function DashboardPage({
               description="Try clearing your search or branch filter."
             />
           ) : (
-            <div className="max-h-96 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
+            <div className="max-h-96 overflow-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:bg-slate-900 dark:text-slate-400">
+                <thead className="sticky top-0 bg-zinc-50 text-[11px] font-medium text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                   <tr>
-                    <th className="px-3 py-2.5">Roll No</th>
-                    <th className="px-3 py-2.5">Name</th>
+                    <th className="px-3 py-2.5">Student</th>
                     <th className="px-3 py-2.5">Branch</th>
                     <th className="px-3 py-2.5 text-right">CGPA</th>
                     <th className="px-3 py-2.5 text-right">Backlogs</th>
                     <th className="px-3 py-2.5 text-right">Eligible Edges</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80">
+                <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                   {filteredUnplaced.map((st) => (
                     <tr
                       key={st.student_id}
                       onClick={() => onSelectStudent(st.student_id)}
-                      className="cursor-pointer transition hover:bg-indigo-500/5"
+                      className="cursor-pointer transition hover:bg-zinc-50 dark:hover:bg-zinc-900/60"
                     >
-                      <td className="px-3 py-2 font-mono font-semibold text-indigo-600 dark:text-indigo-400">
-                        {st.roll_no}
+                      <td className="px-3 py-2">
+                        <div className="flex items-center gap-2.5">
+                          <StudentAvatar name={st.name} studentId={st.student_id} size="xs" />
+                          <div>
+                            <div className="font-medium text-zinc-950 dark:text-zinc-100">{st.name}</div>
+                            <div className="font-mono text-[10px] text-zinc-500">{st.roll_no}</div>
+                          </div>
+                        </div>
                       </td>
-                      <td className="px-3 py-2 font-medium">{st.name}</td>
                       <td className="px-3 py-2">
                         <Badge tone="slate">{st.branch}</Badge>
                       </td>
