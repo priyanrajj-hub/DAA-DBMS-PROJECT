@@ -6,10 +6,10 @@ import sqlite3
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
-from api.schemas import ManualOverrideRequest
+from api.schemas import ManualOverrideRequest, OfferStatusRequest
 from core.algorithms.evaluator import evaluate
 from core.config import KINDS
-from db.database import get_connection, load_instance_from_db
+from db.database import ensure_operational_schema, get_connection, load_instance_from_db
 
 router = APIRouter(prefix="/api", tags=["overrides-and-export"])
 
@@ -177,6 +177,101 @@ def manual_override_move(payload: ManualOverrideRequest):
         conn.close()
 
 
+@router.post("/overrides/offer-status")
+def update_offer_status(payload: OfferStatusRequest):
+    """Record student offer acceptance status (PENDING / ACCEPTED / DECLINED / HOLD) for a seated allocation."""
+    conn = get_connection()
+    try:
+        ensure_operational_schema(conn)
+        row = conn.execute(
+            "SELECT * FROM allocation WHERE run_id = ? AND student_id = ?",
+            (payload.run_id, payload.student_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(
+                status_code=404,
+                detail="No seated allocation found for this student in the selected run.",
+            )
+        conn.execute(
+            """
+            UPDATE allocation
+               SET offer_status = ?, offer_updated_at = datetime('now')
+             WHERE run_id = ? AND student_id = ?
+            """,
+            (payload.offer_status, payload.run_id, payload.student_id),
+        )
+        conn.commit()
+        return {
+            "status": "ok",
+            "run_id": payload.run_id,
+            "student_id": payload.student_id,
+            "offer_status": payload.offer_status,
+        }
+    finally:
+        conn.close()
+
+
+@router.get("/export/shortlist/{opening_id}")
+def export_opening_shortlist_csv(
+    opening_id: int,
+    algorithm: str = Query(
+        "MinCostMaxFlow",
+        pattern="^(Greedy|FordFulkerson|EdmondsKarp|Dinic|MinCostMaxFlow|GaleShapley)$",
+    ),
+):
+    """Stream an HR interview shortlist CSV for an opening ordered by company score descending."""
+    conn = get_connection(read_only=True)
+    try:
+        op = conn.execute("SELECT * FROM opening WHERE opening_id = ?", (opening_id,)).fetchone()
+        if not op:
+            raise HTTPException(status_code=404, detail=f"Opening {opening_id} not found.")
+
+        seated_map = {
+            r["student_id"]: r["offer_status"] or "PENDING"
+            for r in conn.execute(
+                "SELECT student_id, offer_status FROM v_allocation_detail WHERE opening_id = ? AND algorithm = ?",
+                (opening_id, algorithm),
+            ).fetchall()
+        }
+        rows = conn.execute(
+            """
+            SELECT s.student_id, s.roll_no, s.name, s.branch, s.cgpa, s.backlogs,
+                   e.pref_rank, e.skills_matched, e.skills_required, e.score
+            FROM v_candidate_edges e
+            JOIN student s ON s.student_id = e.student_id
+            WHERE e.opening_id = ?
+            ORDER BY e.score DESC, e.cgpa DESC, s.roll_no
+            """,
+            (opening_id,),
+        ).fetchall()
+
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow([
+            "Company / Guide", "Category", "Company Score", "Pref Rank", "Roll No",
+            "Student Name", "Branch", "CGPA", "Backlogs", "Skills Matched", "Seated", "Offer Status",
+        ])
+        for r in rows:
+            sid = r["student_id"]
+            seated = "Yes" if sid in seated_map else "No"
+            status = seated_map.get(sid, "-")
+            writer.writerow([
+                op["org_name"], op["kind"], r["score"], r["pref_rank"], r["roll_no"],
+                r["name"], r["branch"], r["cgpa"], r["backlogs"],
+                f"{r['skills_matched']}/{r['skills_required']}", seated, status,
+            ])
+
+        safe_slug = "".join(ch.lower() if ch.isalnum() else "_" for ch in op["org_name"]).strip("_")
+        filename = f"shortlist_{safe_slug}_{op['kind'].lower()}.csv"
+        return StreamingResponse(
+            iter([buf.getvalue()]),
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+    finally:
+        conn.close()
+
+
 @router.get("/export/csv")
 def export_allocations_csv(
     kind: str = Query("ALL", pattern="^(ALL|PLACEMENT|INTERNSHIP|PROJECT)$"),
@@ -191,6 +286,7 @@ def export_allocations_csv(
         q = """
         SELECT s.roll_no, s.name, s.branch, s.cgpa, s.backlogs,
                d.kind, o.org_name, o.title, d.pref_rank,
+               COALESCE(d.offer_status, 'PENDING') AS offer_status,
                CASE WHEN d.is_manual_override = 1 THEN 'Yes' ELSE 'No' END AS manual_override
         FROM v_allocation_detail d
         JOIN student s ON s.student_id = d.student_id
@@ -208,7 +304,7 @@ def export_allocations_csv(
         writer = csv.writer(buf)
         writer.writerow([
             "Roll No", "Student Name", "Branch", "CGPA", "Backlogs",
-            "Category", "Organization / Guide", "Title / Role", "Preference Rank", "Manual Override",
+            "Category", "Organization / Guide", "Title / Role", "Preference Rank", "Offer Status", "Manual Override",
         ])
         for r in rows:
             writer.writerow(list(r))
@@ -231,8 +327,10 @@ def get_export_report_data(
     ),
 ):
     """Return structured executive report payload for Export CSV & PDF-style printable view."""
-    conn = get_connection(read_only=True)
+    conn = get_connection()
     try:
+        ensure_operational_schema(conn)
+        inst_row = dict(conn.execute("SELECT * FROM institution_config WHERE institution_id = 1").fetchone())
         total_students = conn.execute("SELECT COUNT(*) FROM student").fetchone()[0]
         total_openings = conn.execute("SELECT COUNT(*) FROM opening").fetchone()[0]
         total_seats = conn.execute("SELECT COALESCE(SUM(capacity), 0) FROM opening").fetchone()[0]
@@ -241,8 +339,9 @@ def get_export_report_data(
             dict(r)
             for r in conn.execute(
                 """
-                SELECT s.roll_no, s.name, s.branch, s.cgpa, d.kind, o.org_name, o.title,
-                       d.pref_rank, d.is_manual_override
+                SELECT d.run_id, s.student_id, s.roll_no, s.name, s.branch, s.cgpa, d.kind,
+                       o.opening_id, o.org_name, o.title, d.pref_rank, d.is_manual_override,
+                       COALESCE(d.offer_status, 'PENDING') AS offer_status
                 FROM v_allocation_detail d
                 JOIN student s ON s.student_id = d.student_id
                 JOIN opening o ON o.opening_id = d.opening_id
@@ -252,6 +351,11 @@ def get_export_report_data(
                 (algorithm,),
             ).fetchall()
         ]
+
+        offer_summary = {"PENDING": 0, "ACCEPTED": 0, "DECLINED": 0, "HOLD": 0}
+        for a in allocations:
+            st = a.get("offer_status") or "PENDING"
+            offer_summary[st] = offer_summary.get(st, 0) + 1
 
         comparison = [
             dict(r)
@@ -282,8 +386,16 @@ def get_export_report_data(
             ]
             branch_stats.append({"kind": k, "matched": run_row["matched"] if run_row else 0, "branches": rows})
 
+        openings_list = [
+            dict(r)
+            for r in conn.execute("SELECT opening_id, org_name, kind, capacity FROM opening ORDER BY kind, org_name").fetchall()
+        ]
+
         return {
             "algorithm": algorithm,
+            "institution": inst_row,
+            "offer_summary": offer_summary,
+            "openings": openings_list,
             "summary": {
                 "total_students": total_students,
                 "total_openings": total_openings,

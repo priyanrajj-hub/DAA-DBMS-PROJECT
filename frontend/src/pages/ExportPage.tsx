@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Download, Printer } from "lucide-react";
+import { Download, FileSpreadsheet, Printer } from "lucide-react";
 import { api } from "../api/client";
 import { AlgorithmSelect, Badge, Card, ErrorState, LoadingState } from "../components/UiPrimitives";
 import { CATEGORIES, type AlgorithmName } from "../types/api";
@@ -12,6 +12,7 @@ export function ExportPage({
   onAlgorithmChange: (alg: AlgorithmName) => void;
 }) {
   const [report, setReport] = useState<Awaited<ReturnType<typeof api.getExportReportData>> | null>(null);
+  const [selectedShortlistOid, setSelectedShortlistOid] = useState<number>(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -21,12 +22,15 @@ export function ExportPage({
     try {
       const res = await api.getExportReportData(algorithm);
       setReport(res);
+      if (res.openings.length > 0 && !res.openings.some((o) => o.opening_id === selectedShortlistOid)) {
+        setSelectedShortlistOid(res.openings[0].opening_id);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load export data.");
     } finally {
       setLoading(false);
     }
-  }, [algorithm]);
+  }, [algorithm, selectedShortlistOid]);
 
   useEffect(() => {
     void loadReport();
@@ -60,32 +64,61 @@ export function ExportPage({
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-2">
-          {(["ALL", ...CATEGORIES] as const).map((k) => (
-            <a
-              key={k}
-              href={`/api/export/csv?kind=${k}&algorithm=${algorithm}`}
-              download
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-            >
-              <Download className="h-3.5 w-3.5 text-emerald-600" />
-              Download {k} CSV
-            </a>
-          ))}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-2">
+            {(["ALL", ...CATEGORIES] as const).map((k) => (
+              <a
+                key={k}
+                href={`/api/export/csv?kind=${k}&algorithm=${algorithm}`}
+                download
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <Download className="h-3.5 w-3.5 text-emerald-600" />
+                Download {k} CSV
+              </a>
+            ))}
+          </div>
+
+          {report.openings.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 dark:border-zinc-800 dark:bg-zinc-900">
+              <FileSpreadsheet className="h-3.5 w-3.5 text-zinc-500" />
+              <select
+                aria-label="Select opening for HR shortlist export"
+                value={selectedShortlistOid}
+                onChange={(e) => setSelectedShortlistOid(Number(e.target.value))}
+                className="max-w-[200px] bg-transparent text-xs font-medium text-zinc-800 focus:outline-none dark:text-zinc-200"
+              >
+                {report.openings.map((o) => (
+                  <option key={o.opening_id} value={o.opening_id} className="dark:bg-zinc-900">
+                    {o.org_name} ({o.kind})
+                  </option>
+                ))}
+              </select>
+              <a
+                href={`/api/export/shortlist/${selectedShortlistOid}?algorithm=${algorithm}`}
+                download
+                className="inline-flex items-center gap-1 rounded-md bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+              >
+                <Download className="h-3 w-3" />
+                HR Shortlist CSV
+              </a>
+            </div>
+          )}
         </div>
       </Card>
 
       <Card className="print-card p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-200 pb-5 dark:border-zinc-800">
           <div>
-            <div className="text-xs font-medium text-zinc-500">
-              AllocIQ Placement &amp; Allocation Report
+            <div className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+              {report.institution.college_name} · {report.institution.academic_cycle}
             </div>
             <h2 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
-              Executive Allocation Summary — {report.algorithm}
+              Official Allocation Report — {report.algorithm}
             </h2>
             <p className="mt-1 text-xs text-zinc-500">
-              Generated from normalized 3NF SQLite database (<code className="font-mono">data/placement.db</code>)
+              Coordinated by {report.institution.coordinator_name} ({report.institution.coordinator_email}) · Policy:{" "}
+              {report.institution.one_offer_policy === "PER_CATEGORY" ? "1 Seat per Category" : "Single Offer"}
             </p>
           </div>
           <div className="text-right text-xs text-zinc-500">
@@ -94,6 +127,14 @@ export function ExportPage({
             <div>Total Seats: <strong className="font-mono">{report.summary.total_seats}</strong></div>
             <div>Seats Filled: <strong className="font-mono">{report.summary.total_allocations_in_view}</strong></div>
           </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-medium text-zinc-500">Offer Responses:</span>
+          <Badge tone="emerald">Accepted: {report.offer_summary.ACCEPTED ?? 0}</Badge>
+          <Badge tone="slate">Pending: {report.offer_summary.PENDING ?? 0}</Badge>
+          <Badge tone="amber">Hold: {report.offer_summary.HOLD ?? 0}</Badge>
+          <Badge tone="rose">Declined: {report.offer_summary.DECLINED ?? 0}</Badge>
         </div>
 
         <div className="mt-6 grid gap-4 md:grid-cols-3">
@@ -143,6 +184,7 @@ export function ExportPage({
                   <th className="px-3 py-2 text-right">CGPA</th>
                   <th className="px-3 py-2">Assigned Organization / Guide</th>
                   <th className="px-3 py-2 text-center">Pref Rank</th>
+                  <th className="px-3 py-2">Offer Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -162,10 +204,40 @@ export function ExportPage({
                     <td className="px-3 py-1.5 text-center font-mono">
                       {row.pref_rank ? `#${row.pref_rank}` : "—"}
                     </td>
+                    <td className="px-3 py-1.5">
+                      <Badge
+                        tone={
+                          row.offer_status === "ACCEPTED"
+                            ? "emerald"
+                            : row.offer_status === "DECLINED"
+                              ? "rose"
+                              : row.offer_status === "HOLD"
+                                ? "amber"
+                                : "slate"
+                        }
+                      >
+                        {row.offer_status}
+                      </Badge>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+
+        <div className="mt-8 flex flex-wrap items-end justify-between gap-4 border-t border-zinc-200 pt-5 text-xs text-zinc-500 dark:border-zinc-800">
+          <div>
+            <div>Verified by AllocIQ 3NF Capacity Engine</div>
+            <div className="mt-0.5 text-[11px]">
+              {report.institution.college_name} · {report.institution.academic_cycle}
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="font-semibold text-zinc-800 dark:text-zinc-200">
+              {report.institution.coordinator_name}
+            </div>
+            <div className="text-[11px]">{report.institution.coordinator_email}</div>
           </div>
         </div>
       </Card>

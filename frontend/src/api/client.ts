@@ -6,11 +6,15 @@ import type {
   BenchmarkRow,
   CategoryKind,
   CompareResponse,
+  CreateOpeningPayload,
   DashboardResponse,
   DataPreviewResponse,
   DataStudioOverviewResponse,
   FordFulkersonTraceResponse,
+  InstitutionConfig,
+  InstitutionResponse,
   MatchingGraphResponse,
+  OfferStatus,
   OpeningDetailResponse,
   OpeningSummary,
   PipelineIntelligenceResponse,
@@ -200,6 +204,9 @@ export const api = {
   getExportReportData: (algorithm: AlgorithmName) =>
     request<{
       algorithm: AlgorithmName;
+      institution: InstitutionConfig;
+      offer_summary: Record<string, number>;
+      openings: { opening_id: number; org_name: string; kind: CategoryKind; capacity: number }[];
       summary: {
         total_students: number;
         total_openings: number;
@@ -213,17 +220,71 @@ export const api = {
         branches: { branch: string; students: number; placed: number; placed_pct: number }[];
       }[];
       allocations: {
+        run_id?: number;
+        student_id?: number;
         roll_no: string;
         name: string;
         branch: string;
         cgpa: number;
         kind: CategoryKind;
+        opening_id?: number;
         org_name: string;
         title: string | null;
         pref_rank: number | null;
         is_manual_override: number;
+        offer_status: OfferStatus;
       }[];
     }>(`/api/export/report-data?algorithm=${algorithm}`),
+
+  getInstitution: () => request<InstitutionResponse>("/api/institution"),
+
+  updateInstitution: (payload: Omit<InstitutionConfig, "institution_id" | "updated_at">) =>
+    request<InstitutionResponse>("/api/institution", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  applyCollegePreset: (payload: {
+    preset_id: "engineering_campus" | "autonomous_tech" | "global_coop";
+    college_name?: string;
+    coordinator_name?: string;
+  }) =>
+    request<InstitutionResponse>("/api/institution/apply-preset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  createOpening: (payload: CreateOpeningPayload) =>
+    request<{ status: string; opening_id: number; org_name: string; kind: CategoryKind; runs_updated: number }>(
+      "/api/openings",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  updateOpeningCapacity: (openingId: number, capacity: number, rerunMatching = true) =>
+    request<{ status: string; opening_id: number; org_name: string; capacity: number; runs_updated: number }>(
+      `/api/openings/${openingId}/capacity`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ capacity, rerun_matching: rerunMatching }),
+      }
+    ),
+
+  updateOfferStatus: (runId: number, studentId: number, offerStatus: OfferStatus) =>
+    request<{ status: string; run_id: number; student_id: number; offer_status: OfferStatus }>(
+      "/api/overrides/offer-status",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ run_id: runId, student_id: studentId, offer_status: offerStatus }),
+      }
+    ),
 
   getPipelineIntelligence: (kind: CategoryKind) =>
     request<PipelineIntelligenceResponse>(`/api/ai/intelligence?kind=${kind}`),

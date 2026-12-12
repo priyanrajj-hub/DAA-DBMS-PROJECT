@@ -1,9 +1,11 @@
 """Student view and Opening view endpoints with full eligibility breakdown & company score ranking."""
 from fastapi import APIRouter, HTTPException, Query
 
+from api.schemas import CreateOpeningRequest, UpdateCapacityRequest
 from core.algorithms.evaluator import ALGORITHMS
 from core.config import KINDS
-from db.database import get_connection
+from core.org_metadata import get_org_meta
+from db.database import ensure_operational_schema, get_connection, run_all_algorithms_and_persist
 
 router = APIRouter(prefix="/api", tags=["entities"])
 
@@ -133,8 +135,8 @@ def get_student_detail(student_id: int):
         # Allocations across all 6 algorithms x 3 categories
         alloc_rows = conn.execute(
             """
-            SELECT d.algorithm, d.kind, d.opening_id, o.org_name, o.title, o.logo_url, o.brand_color,
-                   o.package_display, d.pref_rank, d.is_manual_override
+            SELECT d.run_id, d.algorithm, d.kind, d.opening_id, o.org_name, o.title, o.logo_url, o.brand_color,
+                   o.package_display, d.pref_rank, d.is_manual_override, d.offer_status
             FROM v_allocation_detail d
             JOIN opening o ON o.opening_id = d.opening_id
             WHERE d.student_id = ?
@@ -147,6 +149,7 @@ def get_student_detail(student_id: int):
         for r in alloc_rows:
             if r["algorithm"] in alloc_grid and r["kind"] in alloc_grid[r["algorithm"]]:
                 alloc_grid[r["algorithm"]][r["kind"]] = {
+                    "run_id": r["run_id"],
                     "opening_id": r["opening_id"],
                     "org_name": r["org_name"],
                     "title": r["title"],
@@ -155,6 +158,7 @@ def get_student_detail(student_id: int):
                     "package_display": r["package_display"],
                     "pref_rank": r["pref_rank"],
                     "is_manual_override": bool(r["is_manual_override"]),
+                    "offer_status": r["offer_status"] or "PENDING",
                 }
 
         return {
@@ -226,19 +230,33 @@ def get_opening_detail(
 
         seated_rows = conn.execute(
             """
-            SELECT d.student_id, d.is_manual_override
+            SELECT d.run_id, d.student_id, d.is_manual_override, d.offer_status
             FROM v_allocation_detail d
             WHERE d.opening_id = ? AND d.algorithm = ?
             """,
             (opening_id, algorithm),
         ).fetchall()
-        seated_map = {r["student_id"]: bool(r["is_manual_override"]) for r in seated_rows}
+        active_run_id = seated_rows[0]["run_id"] if seated_rows else None
+        if active_run_id is None:
+            r_row = conn.execute(
+                "SELECT run_id FROM v_latest_algo_run WHERE kind = ? AND algorithm = ?",
+                (op["kind"], algorithm),
+            ).fetchone()
+            active_run_id = r_row["run_id"] if r_row else None
+        seated_map = {
+            r["student_id"]: {
+                "is_manual_override": bool(r["is_manual_override"]),
+                "offer_status": r["offer_status"] or "PENDING",
+            }
+            for r in seated_rows
+        }
 
         applicants = [
             {
                 **dict(r),
                 "seated": r["student_id"] in seated_map,
-                "is_manual_override": seated_map.get(r["student_id"], False),
+                "is_manual_override": seated_map.get(r["student_id"], {}).get("is_manual_override", False),
+                "offer_status": seated_map.get(r["student_id"], {}).get("offer_status"),
             }
             for r in conn.execute(
                 """
@@ -255,7 +273,7 @@ def get_opening_detail(
 
         # Ensure manually overridden students who weren't in v_candidate_edges are still visible in seated roster.
         applicant_ids = {a["student_id"] for a in applicants}
-        for sid, is_ovr in seated_map.items():
+        for sid, info in seated_map.items():
             if sid not in applicant_ids:
                 st = conn.execute(
                     "SELECT student_id, roll_no, name, branch, cgpa, backlogs FROM student WHERE student_id = ?",
@@ -269,7 +287,8 @@ def get_opening_detail(
                         "skills_required": len(skills),
                         "score": 0,
                         "seated": True,
-                        "is_manual_override": is_ovr,
+                        "is_manual_override": info["is_manual_override"],
+                        "offer_status": info["offer_status"],
                     })
 
         return {
@@ -278,9 +297,128 @@ def get_opening_detail(
                 "branches": branches,
                 "skills": skills,
                 "filled": len(seated_map),
+                "run_id": active_run_id,
             },
             "algorithm": algorithm,
             "applicants": applicants,
+        }
+    finally:
+        conn.close()
+
+
+@router.post("/openings")
+def create_opening(payload: CreateOpeningRequest):
+    """Add a new company, internship, or faculty project mid-drive and optionally re-solve allocations."""
+    conn = get_connection()
+    try:
+        ensure_operational_schema(conn)
+        org_clean = payload.org_name.strip()
+        existing = conn.execute(
+            "SELECT opening_id FROM opening WHERE LOWER(org_name) = LOWER(?) AND kind = ?",
+            (org_clean, payload.kind),
+        ).fetchone()
+        if existing:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Opening '{org_clean}' already exists in {payload.kind}. Adjust its capacity instead.",
+            )
+
+        meta = get_org_meta(org_clean, payload.kind, payload.title)
+        cur = conn.execute(
+            """
+            INSERT INTO opening(
+                org_name, kind, title, domain, logo_url, brand_color,
+                package_display, location, capacity, min_cgpa, max_backlogs
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                org_clean,
+                payload.kind,
+                (payload.title or "").strip() or meta["title"],
+                meta["domain"],
+                meta["logo_url"],
+                meta["brand_color"],
+                (payload.package_display or "").strip() or meta["package_display"],
+                (payload.location or "").strip() or meta["location"],
+                payload.capacity,
+                round(payload.min_cgpa, 2),
+                payload.max_backlogs,
+            ),
+        )
+        oid = int(cur.lastrowid)
+
+        branches = [b.strip().upper() for b in payload.branches if b.strip()] or ["CSE", "IT", "ECE"]
+        conn.executemany(
+            "INSERT OR IGNORE INTO opening_branch(opening_id, branch) VALUES (?, ?)",
+            [(oid, b) for b in branches],
+        )
+
+        for sk_raw in payload.skills:
+            sk = sk_raw.strip().lower()
+            if not sk:
+                continue
+            sk_row = conn.execute("SELECT skill_id FROM skill WHERE LOWER(skill_name) = ?", (sk,)).fetchone()
+            if sk_row:
+                sk_id = int(sk_row["skill_id"])
+            else:
+                sk_id = int(conn.execute("INSERT INTO skill(skill_name) VALUES (?)", (sk,)).lastrowid)
+            conn.execute(
+                "INSERT OR IGNORE INTO opening_skill(opening_id, skill_id) VALUES (?, ?)",
+                (oid, sk_id),
+            )
+
+        runs_updated = 0
+        if payload.rerun_matching:
+            runs = run_all_algorithms_and_persist(conn)
+            runs_updated = len(runs)
+        conn.commit()
+        return {
+            "status": "ok",
+            "opening_id": oid,
+            "org_name": org_clean,
+            "kind": payload.kind,
+            "runs_updated": runs_updated,
+        }
+    finally:
+        conn.close()
+
+
+@router.patch("/openings/{opening_id}/capacity")
+def update_opening_capacity(opening_id: int, payload: UpdateCapacityRequest):
+    """Update seat capacity for an opening mid-drive (protected against shrinking below filled seats)."""
+    conn = get_connection()
+    try:
+        ensure_operational_schema(conn)
+        op = conn.execute("SELECT * FROM opening WHERE opening_id = ?", (opening_id,)).fetchone()
+        if not op:
+            raise HTTPException(status_code=404, detail=f"Opening {opening_id} not found.")
+
+        max_filled_row = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM v_allocation_detail WHERE opening_id = ? AND algorithm = 'MinCostMaxFlow'",
+            (opening_id,),
+        ).fetchone()
+        currently_filled = int(max_filled_row["cnt"]) if max_filled_row else 0
+        if payload.capacity < currently_filled and not payload.rerun_matching:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Cannot shrink capacity below {currently_filled} seated students without re-running solvers.",
+            )
+
+        conn.execute(
+            "UPDATE opening SET capacity = ? WHERE opening_id = ?",
+            (payload.capacity, opening_id),
+        )
+        runs_updated = 0
+        if payload.rerun_matching:
+            runs = run_all_algorithms_and_persist(conn)
+            runs_updated = len(runs)
+        conn.commit()
+        return {
+            "status": "ok",
+            "opening_id": opening_id,
+            "org_name": op["org_name"],
+            "capacity": payload.capacity,
+            "runs_updated": runs_updated,
         }
     finally:
         conn.close()

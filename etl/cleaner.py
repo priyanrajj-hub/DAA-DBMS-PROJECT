@@ -3,27 +3,27 @@ import difflib
 import re
 from typing import Any
 
-from core.config import BRANCHES, SKILLS
+from core.config import BRANCHES, EXTRA_COLLEGE_BRANCHES, SKILLS
 
 FIELD_ALIASES: dict[str, set[str]] = {
-    "name": {"company", "companyname", "org", "organisation", "organization", "guide", "faculty"},
+    "name": {"company", "companyname", "org", "organisation", "organization", "guide", "faculty", "orgname", "recruiter"},
     "kind": {"type", "category", "roletype", "kind"},
     "cap": {"openings", "seats", "vacancies", "capacity"},
-    "min": {"mincgpa", "minimumcgpa", "cgpacutoff", "min_cgpa"},
-    "br": {"branches", "eligiblebranches", "depts", "departments"},
+    "min": {"mincgpa", "minimumcgpa", "cgpacutoff", "mincgpacutoff", "cutoff"},
+    "br": {"branches", "eligiblebranches", "depts", "departments", "allowedbranches"},
     "sk": {"skillsneeded", "requiredskills", "skills"},
     "bl": {"backlogpolicy", "backlogsallowed", "arrears", "maxbacklogs"},
-    "title": {"title", "role", "projecttitle"},
+    "title": {"title", "role", "projecttitle", "jobtitle"},
 }
 
 STUDENT_COL_ALIASES: dict[str, set[str]] = {
-    "roll": {"rollno", "rollnumber", "roll", "id", "regno"},
-    "name": {"studentname", "name", "fullname"},
-    "branch": {"dept", "branch", "department"},
-    "cgpa": {"cgpapercent", "cgpa", "gpa", "score", "percentage"},
-    "backlogs": {"backlogs", "arrears", "activebacklogs"},
-    "resume": {"resume", "resumetext", "skills", "bio", "summary"},
-    "pref_placement": {"prefplacement", "placementprefs", "placementpreferences"},
+    "roll": {"rollno", "rollnumber", "roll", "id", "regno", "registerno", "registernumber", "usn", "universityroll"},
+    "name": {"studentname", "name", "fullname", "candidatename"},
+    "branch": {"dept", "branch", "department", "stream", "program", "degree"},
+    "cgpa": {"cgpapercent", "cgpa", "gpa", "score", "percentage", "aggregate", "cgpa10"},
+    "backlogs": {"backlogs", "arrears", "activebacklogs", "arrearcount", "activearrears"},
+    "resume": {"resume", "resumetext", "skills", "bio", "summary", "technicalskills", "keyskills", "skillsresume"},
+    "pref_placement": {"prefplacement", "placementprefs", "placementpreferences", "preferredcompanies", "companypreferences"},
     "pref_internship": {"prefinternship", "internshipprefs", "internshippreferences"},
     "pref_project": {"prefproject", "projectprefs", "projectpreferences"},
 }
@@ -80,7 +80,7 @@ def parse_kind(text: Any) -> str:
     return "PLACEMENT"
 
 
-def normalize_branch(text: Any) -> str | None:
+def normalize_branch(text: Any, allow_extra: bool = False) -> str | None:
     """Map messy branch string ('C.S.E', 'computer science & engg') to canonical code."""
     key = norm(text)
     if not key:
@@ -91,10 +91,20 @@ def normalize_branch(text: Any) -> str | None:
     for canon, aliases in BRANCHES.items():
         if any(len(norm(a)) >= 8 and norm(a) in key for a in aliases):
             return canon
+    if allow_extra:
+        for canon, aliases in EXTRA_COLLEGE_BRANCHES.items():
+            if key == norm(canon) or key in {norm(a) for a in aliases}:
+                return canon
+            if any(len(norm(a)) >= 8 and norm(a) in key for a in aliases):
+                return canon
+        # Preserve unfamiliar college department codes safely when uploading custom college CSVs.
+        cleaned_code = re.sub(r"[^A-Za-z0-9]", "", str(text)).upper()[:12]
+        if cleaned_code and cleaned_code not in {"NA", "NONE", "NULL"}:
+            return cleaned_code
     return None
 
 
-def parse_branch_list(text: Any) -> list[str]:
+def parse_branch_list(text: Any, allow_extra: bool = False) -> list[str]:
     """Parse delimited branch lists or 'all branches' into canonical branch codes."""
     if isinstance(text, list):
         raw_items = [str(x) for x in text]
@@ -102,10 +112,12 @@ def parse_branch_list(text: Any) -> list[str]:
     else:
         joined = str(text)
     if "all" in joined.lower():
+        if allow_extra:
+            return list(BRANCHES.keys()) + list(EXTRA_COLLEGE_BRANCHES.keys())
         return list(BRANCHES.keys())
     out: list[str] = []
     for tok in re.split(r"[/,;&|]", joined):
-        b = normalize_branch(tok)
+        b = normalize_branch(tok, allow_extra=allow_extra)
         if b and b not in out:
             out.append(b)
     return out

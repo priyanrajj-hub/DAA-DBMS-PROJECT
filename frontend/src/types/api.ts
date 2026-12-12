@@ -322,6 +322,58 @@ export interface StudentSummary {
   project_org: string | null;
 }
 
+export type OfferStatus = "PENDING" | "ACCEPTED" | "DECLINED" | "HOLD";
+
+export interface InstitutionConfig {
+  institution_id: number;
+  college_name: string;
+  college_short: string;
+  coordinator_name: string;
+  coordinator_email: string;
+  academic_cycle: string;
+  gpa_scale: number;
+  one_offer_policy: "PER_CATEGORY" | "SINGLE_BEST_OFFER";
+  updated_at?: string;
+}
+
+export interface CollegePreset {
+  id: "engineering_campus" | "autonomous_tech" | "global_coop";
+  college_name: string;
+  college_short: string;
+  coordinator_name: string;
+  coordinator_email: string;
+  academic_cycle: string;
+  description: string;
+  seed: number;
+  n_students: number;
+}
+
+export interface InstitutionResponse {
+  institution: InstitutionConfig;
+  stats: {
+    students: number;
+    openings: number;
+    seats: number;
+    branches: string[];
+    offer_counts: Record<string, number>;
+  };
+  presets: CollegePreset[];
+}
+
+export interface CreateOpeningPayload {
+  org_name: string;
+  kind: CategoryKind;
+  title?: string | null;
+  capacity: number;
+  min_cgpa: number;
+  max_backlogs: number;
+  branches: string[];
+  skills: string[];
+  package_display?: string | null;
+  location?: string | null;
+  rerun_matching?: boolean;
+}
+
 export interface StudentDetailResponse {
   student: {
     student_id: number;
@@ -341,11 +393,16 @@ export interface StudentDetailResponse {
     Record<
       CategoryKind,
       {
+        run_id?: number;
         opening_id: number;
         org_name: string;
         title: string | null;
+        logo_url?: string | null;
+        brand_color?: string | null;
+        package_display?: string | null;
         pref_rank: number | null;
         is_manual_override: boolean;
+        offer_status?: OfferStatus;
       } | null
     >
   >;
@@ -404,6 +461,7 @@ export interface OpeningDetailResponse {
     branches: string[];
     skills: string[];
     filled: number;
+    run_id?: number | null;
   };
   algorithm: AlgorithmName;
   applicants: {
@@ -419,6 +477,7 @@ export interface OpeningDetailResponse {
     score: number;
     seated: boolean;
     is_manual_override: boolean;
+    offer_status?: OfferStatus | null;
   }[];
 }
 

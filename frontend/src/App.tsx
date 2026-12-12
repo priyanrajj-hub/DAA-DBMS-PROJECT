@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { api } from "./api/client";
+import { CollegeModal } from "./components/CollegeModal";
 import { Layout, type PageId } from "./components/Layout";
 import { ToastProvider } from "./components/Toast";
 import { AiIntelligencePage } from "./pages/AiIntelligencePage";
@@ -11,7 +13,7 @@ import { MatchingLabPage } from "./pages/MatchingLabPage";
 import { OpeningViewPage } from "./pages/OpeningViewPage";
 import { SqlConsolePage } from "./pages/SqlConsolePage";
 import { StudentViewPage } from "./pages/StudentViewPage";
-import type { AlgorithmName, CategoryKind } from "./types/api";
+import type { AlgorithmName, CategoryKind, InstitutionResponse } from "./types/api";
 
 export function App() {
   const [page, setPage] = useState<PageId>("dashboard");
@@ -24,6 +26,21 @@ export function App() {
   const [selectedStudentId, setSelectedStudentId] = useState<number | null>(null);
   const [selectedOpeningId, setSelectedOpeningId] = useState<number | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
+  const [institutionData, setInstitutionData] = useState<InstitutionResponse | null>(null);
+  const [collegeModalOpen, setCollegeModalOpen] = useState(false);
+
+  const loadInstitution = useCallback(async () => {
+    try {
+      const res = await api.getInstitution();
+      setInstitutionData(res);
+    } catch {
+      // Non-fatal on boot; Layout uses sensible defaults until loaded.
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadInstitution();
+  }, [loadInstitution, dataVersion]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -45,6 +62,8 @@ export function App() {
         onCategoryChange={setCategory}
         darkMode={darkMode}
         onToggleTheme={() => setDarkMode((d) => !d)}
+        institution={institutionData?.institution}
+        onOpenCollegeModal={() => setCollegeModalOpen(true)}
       >
         <div key={`${page}-${dataVersion}`}>
           {page === "dashboard" && (
@@ -62,6 +81,8 @@ export function App() {
               }}
               onOpenLab={() => setPage("matching-lab")}
               onOpenDataStudio={() => setPage("data-studio")}
+              institution={institutionData?.institution}
+              onOpenCollegeModal={() => setCollegeModalOpen(true)}
             />
           )}
           {page === "matching-lab" && (
@@ -89,7 +110,12 @@ export function App() {
             />
           )}
           {page === "students" && (
-            <StudentViewPage category={category} initialStudentId={selectedStudentId} />
+            <StudentViewPage
+              category={category}
+              initialStudentId={selectedStudentId}
+              institution={institutionData?.institution}
+              availableBranches={institutionData?.stats.branches}
+            />
           )}
           {page === "openings" && (
             <OpeningViewPage
@@ -116,6 +142,16 @@ export function App() {
           )}
         </div>
       </Layout>
+      <CollegeModal
+        open={collegeModalOpen}
+        data={institutionData}
+        onClose={() => setCollegeModalOpen(false)}
+        onUpdated={(next, reloaded) => {
+          setInstitutionData(next);
+          if (reloaded) setDataVersion((v) => v + 1);
+        }}
+        onOpenDataStudio={() => setPage("data-studio")}
+      />
     </ToastProvider>
   );
 }

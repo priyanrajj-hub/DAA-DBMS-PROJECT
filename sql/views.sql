@@ -60,7 +60,8 @@ SELECT r.run_id,
        a.student_id,
        a.opening_id,
        p.rank AS pref_rank,
-       a.is_manual_override
+       a.is_manual_override,
+       a.offer_status
 FROM allocation a
 JOIN v_latest_algo_run r ON r.run_id = a.run_id
 LEFT JOIN preference p   ON p.student_id = a.student_id AND p.opening_id = a.opening_id;
@@ -81,7 +82,8 @@ SELECT s.student_id,
        o.package_display,
        o.location,
        d.pref_rank,
-       d.is_manual_override
+       d.is_manual_override,
+       d.offer_status
 FROM v_allocation_detail d
 JOIN student s ON s.student_id = d.student_id
 JOIN opening o ON o.opening_id = d.opening_id

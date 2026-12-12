@@ -3,6 +3,7 @@ import {
   BarChart3,
   Bot,
   Briefcase,
+  Building2,
   Database,
   FileSpreadsheet,
   GitBranch,
@@ -16,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { CategorySwitch } from "./UiPrimitives";
-import type { CategoryKind } from "../types/api";
+import type { CategoryKind, InstitutionConfig } from "../types/api";
 
 export type PageId =
   | "dashboard"
@@ -58,6 +59,8 @@ export function Layout({
   onCategoryChange,
   darkMode,
   onToggleTheme,
+  institution,
+  onOpenCollegeModal,
   children,
 }: {
   activePage: PageId;
@@ -66,6 +69,8 @@ export function Layout({
   onCategoryChange: (k: CategoryKind) => void;
   darkMode: boolean;
   onToggleTheme: () => void;
+  institution?: InstitutionConfig | null;
+  onOpenCollegeModal?: () => void;
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -142,10 +147,21 @@ export function Layout({
       </div>
 
       <div className="border-t border-zinc-200 p-3 dark:border-zinc-800">
-        <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-[11px] text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-400">
-          <div className="font-medium text-zinc-700 dark:text-zinc-200">2025–26 Placement Cycle</div>
-          <div className="mt-0.5">SQLite 3NF · 6 Solvers</div>
-        </div>
+        <button
+          type="button"
+          onClick={onOpenCollegeModal}
+          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-left text-[11px] text-zinc-500 transition hover:border-zinc-400 hover:bg-zinc-100/80 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-400 dark:hover:border-zinc-600"
+        >
+          <div className="flex items-center justify-between gap-1">
+            <span className="truncate font-semibold text-zinc-800 dark:text-zinc-100">
+              {institution?.academic_cycle || "2026–27 Placement Cycle"}
+            </span>
+            <Building2 className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+          </div>
+          <div className="mt-0.5 truncate text-[10px]">
+            {institution?.college_short || "AllocIQ Campus"} · Configure College
+          </div>
+        </button>
       </div>
     </div>
   );
@@ -192,6 +208,19 @@ export function Layout({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {onOpenCollegeModal && (
+              <button
+                type="button"
+                onClick={onOpenCollegeModal}
+                aria-label="Configure college workspace"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <Building2 className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
+                <span className="hidden md:inline max-w-[140px] truncate">
+                  {institution?.college_short || "College Setup"}
+                </span>
+              </button>
+            )}
             {activePage !== "ai-hub" && (
               <button
                 type="button"

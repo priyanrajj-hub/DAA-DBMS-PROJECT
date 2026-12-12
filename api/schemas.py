@@ -58,3 +58,44 @@ class RagReindexRequest(BaseModel):
 class BriefingRequest(BaseModel):
     kind: str = Field("PLACEMENT", pattern="^(PLACEMENT|INTERNSHIP|PROJECT)$")
     provider: str = Field("auto", pattern="^(auto|gemini|openai)$")
+
+
+class InstitutionUpdateRequest(BaseModel):
+    college_name: str = Field(..., min_length=2, max_length=120)
+    college_short: str = Field(..., min_length=2, max_length=40)
+    coordinator_name: str = Field(..., min_length=2, max_length=80)
+    coordinator_email: str = Field(..., min_length=3, max_length=120)
+    academic_cycle: str = Field(..., min_length=2, max_length=60)
+    gpa_scale: float = Field(10.0)
+    one_offer_policy: str = Field("PER_CATEGORY", pattern="^(PER_CATEGORY|SINGLE_BEST_OFFER)$")
+
+
+class CollegePresetRequest(BaseModel):
+    preset_id: str = Field(..., pattern="^(engineering_campus|autonomous_tech|global_coop)$")
+    college_name: str | None = Field(None, max_length=120)
+    coordinator_name: str | None = Field(None, max_length=80)
+
+
+class CreateOpeningRequest(BaseModel):
+    org_name: str = Field(..., min_length=2, max_length=100)
+    kind: str = Field(..., pattern="^(PLACEMENT|INTERNSHIP|PROJECT)$")
+    title: str | None = Field(None, max_length=120)
+    capacity: int = Field(..., ge=1, le=200)
+    min_cgpa: float = Field(6.0, ge=0.0, le=10.0)
+    max_backlogs: int = Field(0, ge=0, le=20)
+    branches: list[str] = Field(default_factory=lambda: ["CSE", "IT", "ECE"])
+    skills: list[str] = Field(default_factory=lambda: ["python", "sql"])
+    package_display: str | None = Field(None, max_length=40)
+    location: str | None = Field(None, max_length=60)
+    rerun_matching: bool = True
+
+
+class UpdateCapacityRequest(BaseModel):
+    capacity: int = Field(..., ge=1, le=200)
+    rerun_matching: bool = True
+
+
+class OfferStatusRequest(BaseModel):
+    run_id: int
+    student_id: int
+    offer_status: str = Field(..., pattern="^(PENDING|ACCEPTED|DECLINED|HOLD)$")

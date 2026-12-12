@@ -1,7 +1,10 @@
 """Data Studio endpoints: upload raw CSV/JSON, side-by-side preview, quality logs, Clean & Load."""
+import csv
+import io
 import json
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
 
 from api.schemas import OnlineDatasetRequest
 from core.config import DB_PATH, RAW_DIR
@@ -179,3 +182,75 @@ def load_online_dataset(payload: OnlineDatasetRequest):
         }
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Online dataset ETL load failed: {exc}") from exc
+
+
+@router.get("/template/students.csv")
+def download_students_template():
+    """Download a ready-to-fill college student roster CSV template supporting any department."""
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "Roll No", "Student Name", "Branch", "CGPA", "Backlogs",
+        "Resume", "Pref_Placement", "Pref_Internship", "Pref_Project",
+    ])
+    writer.writerows([
+        [
+            "23CS001", "Aarav Sharma", "CSE", "8.65", "0",
+            "Built REST APIs in python, sql, react, and aws", "Google > Microsoft > Zoho", "Google STEP > Microsoft Explore", "Prof Rao > Prof Iyer",
+        ],
+        [
+            "23AIML014", "Priya Nair", "AI & ML", "82.4%", "none",
+            "Worked on scikit-learn models, pandas data analysis, and postgresql", "NVIDIA > Amazon > Deloitte", "NVIDIA Research > Flipkart", "Prof Menon > Prof Singh",
+        ],
+        [
+            "23EC022", "Karthik Verma", "ECE", "7,92", "1",
+            "Embedded C++, verilog, arduino, iot sensors", "Qualcomm > Texas Instruments > Bosch", "Qualcomm Hardware > Intel Labs", "Prof Kulkarni",
+        ],
+    ])
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="allociq_students_template.csv"'},
+    )
+
+
+@router.get("/template/openings.json")
+def download_openings_template():
+    """Download a ready-to-edit openings JSON template for new college drives."""
+    template = [
+        {
+            "org_name": "Google",
+            "kind": "PLACEMENT",
+            "title": "Software Engineer (University Grad)",
+            "capacity": 4,
+            "min_cgpa": 7.5,
+            "max_backlogs": 0,
+            "branches": ["CSE", "IT", "AIML", "ECE"],
+            "skills": ["python", "java", "c++", "dsa"],
+        },
+        {
+            "org_name": "Deloitte",
+            "kind": "PLACEMENT",
+            "title": "Analyst — Tech Consulting",
+            "capacity": 6,
+            "min_cgpa": 6.8,
+            "max_backlogs": 1,
+            "branches": ["all"],
+            "skills": ["sql", "python", "data analysis"],
+        },
+        {
+            "org_name": "Prof Rao",
+            "kind": "PROJECT",
+            "title": "Distributed Systems & Cloud Capstone",
+            "capacity": 4,
+            "min_cgpa": 7.0,
+            "max_backlogs": 1,
+            "branches": ["all"],
+            "skills": ["python", "cloud", "sql"],
+        },
+    ]
+    return StreamingResponse(
+        iter([json.dumps(template, indent=2)]),
+        media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="allociq_openings_template.json"'},
+    )

@@ -120,6 +120,49 @@ def run_all_algorithms_and_persist(conn: sqlite3.Connection) -> list[dict[str, A
     return results
 
 
+def ensure_operational_schema(conn: sqlite3.Connection) -> None:
+    """Idempotently migrate pre-existing SQLite DB files to include institution_config and offer_status."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS institution_config (
+            institution_id      INTEGER PRIMARY KEY CHECK (institution_id = 1),
+            college_name        TEXT    NOT NULL DEFAULT 'Campus Career & Placement Cell',
+            college_short       TEXT    NOT NULL DEFAULT 'AllocIQ Campus',
+            coordinator_name    TEXT    NOT NULL DEFAULT 'Training & Placement Officer',
+            coordinator_email   TEXT    NOT NULL DEFAULT 'placement@college.edu',
+            academic_cycle      TEXT    NOT NULL DEFAULT '2026–27 Placement Cycle',
+            gpa_scale           REAL    NOT NULL DEFAULT 10.0 CHECK (gpa_scale IN (4.0, 10.0, 100.0)),
+            one_offer_policy    TEXT    NOT NULL DEFAULT 'PER_CATEGORY' CHECK (one_offer_policy IN ('PER_CATEGORY', 'SINGLE_BEST_OFFER')),
+            updated_at          TEXT    NOT NULL DEFAULT (datetime('now'))
+        )
+        """
+    )
+    conn.execute("INSERT OR IGNORE INTO institution_config(institution_id) VALUES (1)")
+
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(allocation)").fetchall()}
+    if "offer_status" not in cols:
+        conn.execute(
+            "ALTER TABLE allocation ADD COLUMN offer_status TEXT NOT NULL DEFAULT 'PENDING' "
+            "CHECK (offer_status IN ('PENDING', 'ACCEPTED', 'DECLINED', 'HOLD'))"
+        )
+        conn.execute("ALTER TABLE allocation ADD COLUMN offer_updated_at TEXT")
+        # Rebuild allocation views cleanly so offer_status is exposed
+        for v in (
+            "v_algo_comparison",
+            "v_branch_placement",
+            "v_unplaced_students",
+            "v_opening_fill_rate",
+            "v_final_allocation",
+            "v_allocation_detail",
+            "v_latest_algo_run",
+            "v_candidate_edges",
+            "v_edge_raw",
+        ):
+            conn.execute(f"DROP VIEW IF EXISTS {v}")
+        conn.executescript((SQL_DIR / "views.sql").read_text(encoding="utf-8"))
+    conn.commit()
+
+
 def ensure_seeded(db_path: Path | str = DB_PATH, raw_dir: Path = RAW_DIR) -> None:
     """Seed raw data, ETL database, and initial algorithm runs if missing or empty."""
     from etl.generator import write_raw_dataset
@@ -169,6 +212,7 @@ def ensure_seeded(db_path: Path | str = DB_PATH, raw_dir: Path = RAW_DIR) -> Non
     else:
         conn = get_connection(db_path)
         try:
+            ensure_operational_schema(conn)
             from core.ai.vector_store import ensure_rag_populated
 
             ensure_rag_populated(conn, prefer_neural=False)

@@ -23,7 +23,7 @@ import {
   LoadingState,
   SeatDots,
 } from "../components/UiPrimitives";
-import type { AlgorithmName, CategoryKind, DashboardResponse } from "../types/api";
+import type { AlgorithmName, CategoryKind, DashboardResponse, InstitutionConfig } from "../types/api";
 
 export function DashboardPage({
   category,
@@ -33,6 +33,8 @@ export function DashboardPage({
   onSelectOpening,
   onOpenLab,
   onOpenDataStudio,
+  institution,
+  onOpenCollegeModal,
 }: {
   category: CategoryKind;
   algorithm: AlgorithmName;
@@ -41,6 +43,8 @@ export function DashboardPage({
   onSelectOpening: (openingId: number) => void;
   onOpenLab: () => void;
   onOpenDataStudio: () => void;
+  institution?: InstitutionConfig | null;
+  onOpenCollegeModal?: () => void;
 }) {
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -92,14 +96,26 @@ export function DashboardPage({
               <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
                 <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200">
                   <span className="h-2 w-2 rounded-full bg-emerald-600" />
-                  Academic Placement Cycle 2025–26
+                  {institution?.academic_cycle || "2026–27 Placement Cycle"}
                 </span>
                 <span>·</span>
                 <span>{kpis.quality_repairs} ETL repairs audited</span>
+                {onOpenCollegeModal && (
+                  <>
+                    <span>·</span>
+                    <button
+                      type="button"
+                      onClick={onOpenCollegeModal}
+                      className="font-medium text-zinc-700 underline decoration-zinc-300 underline-offset-2 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white"
+                    >
+                      Setup College
+                    </button>
+                  </>
+                )}
               </div>
 
               <h2 className="mt-2.5 text-xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50 sm:text-2xl">
-                Campus Placement &amp; Seat Allocation Overview
+                {institution?.college_name || "Campus Placement & Seat Allocation Overview"}
               </h2>
               <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
                 Managing {kpis.total_students} eligible students across {kpis.total_openings} openings (
@@ -164,7 +180,9 @@ export function DashboardPage({
             />
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent px-4 py-3 text-white">
               <div className="text-xs font-medium">
-                Career Development &amp; Placement Cell
+                {institution?.coordinator_name
+                  ? `${institution.college_short} · ${institution.coordinator_name}`
+                  : "Career Development & Placement Cell"}
               </div>
               <div className="text-[11px] text-white/80">
                 {category} · {kpis.placed_count} of {kpis.kind_seats} seats filled ({kpis.seat_utilization_pct}%)

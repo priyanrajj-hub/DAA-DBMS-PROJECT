@@ -11,6 +11,7 @@ import {
 import {
   ArrowRight,
   CheckCircle2,
+  Download,
   FileJson,
   FileSpreadsheet,
   Globe2,
@@ -160,6 +161,22 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="/api/data-studio/template/students.csv"
+              download
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <Download className="h-3.5 w-3.5 text-emerald-600" />
+              Students CSV Template
+            </a>
+            <a
+              href="/api/data-studio/template/openings.json"
+              download
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <Download className="h-3.5 w-3.5 text-sky-600" />
+              Openings JSON Template
+            </a>
             <button
               type="button"
               disabled={working}
@@ -192,7 +209,7 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
                   {studentsFile ? studentsFile.name : "Upload students_raw.csv (optional)"}
                 </div>
                 <div className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                  Columns: Roll No, Student Name, Dept, CGPA/Percent, Backlogs, Resume, Pref_*
+                  Accepts Google Forms / ERP exports (Roll/USN, Branch including AIML/CIVIL/MCA, CGPA/%)
                 </div>
               </div>
             </div>

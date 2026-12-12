@@ -93,7 +93,7 @@ def _clean_payload(
             row_repairs.append({"issue": "cutoff_text_parsed", "raw": raw_min, "cleaned": str(min_cgpa)})
 
         raw_br = f.get("br", "all")
-        branches = parse_branch_list(raw_br)
+        branches = parse_branch_list(raw_br, allow_extra=True)
         if not branches:
             branches = list(BRANCHES.keys())
         raw_bl = str(f.get("bl", "any"))
@@ -212,7 +212,7 @@ def _clean_payload(
             row_repairs.append({"issue": "roll_no_normalized", "raw": raw_roll, "cleaned": clean_roll})
 
         raw_branch = mapped["branch"]
-        branch = normalize_branch(raw_branch)
+        branch = normalize_branch(raw_branch, allow_extra=True)
         if branch is None:
             add_log("students_raw.csv", "unrecognised_branch", f"{clean_roll}: {raw_branch!r}", raw_branch, "rejected")
             students_preview.append({
@@ -224,8 +224,9 @@ def _clean_payload(
             })
             continue
         if raw_branch != branch:
-            add_log("students_raw.csv", "branch_normalized", f"{clean_roll}: {raw_branch!r} -> {branch}", raw_branch, branch)
-            row_repairs.append({"issue": "branch_normalized", "raw": raw_branch, "cleaned": branch})
+            issue_tag = "branch_normalized" if branch in BRANCHES else "custom_branch_mapped"
+            add_log("students_raw.csv", issue_tag, f"{clean_roll}: {raw_branch!r} -> {branch}", raw_branch, branch)
+            row_repairs.append({"issue": issue_tag, "raw": raw_branch, "cleaned": branch})
 
         raw_cgpa = mapped["cgpa"]
         cgpa_val, was_pct = parse_cgpa(raw_cgpa)
@@ -251,9 +252,19 @@ def _clean_payload(
         parsed_students.append((idx, key, mapped, raw_r, branch, cgpa_val, row_repairs))
 
     branch_medians: dict[str, float] = {}
-    for b in BRANCHES:
+    all_seen_branches = set(BRANCHES.keys()) | {br for _, _, _, _, br, _, _ in parsed_students}
+    for b in all_seen_branches:
         vals = [cg for _, _, _, _, br, cg, _ in parsed_students if br == b and cg is not None]
         branch_medians[b] = round(statistics.median(vals), 2) if vals else 7.0
+
+    # Ensure custom college departments discovered in student uploads are allowed on 'all branches' openings.
+    extra_branches_present = sorted(all_seen_branches - set(BRANCHES.keys()))
+    if extra_branches_present:
+        for o in cleaned_openings:
+            if set(BRANCHES.keys()).issubset(set(o["branches"])):
+                for eb in extra_branches_present:
+                    if eb not in o["branches"]:
+                        o["branches"].append(eb)
 
     # ---- Finalize student records, skills, and fuzzy-matched preferences ----
     cleaned_students: list[dict[str, Any]] = []
@@ -448,7 +459,20 @@ def run_etl(
     student_rows, openings_raw = load_raw_inputs(raw_dir, students_csv_text, openings_json_data)
     cleaned = _clean_payload(student_rows, openings_raw)
 
+    saved_inst_row: dict[str, Any] | None = None
     if db_path.exists():
+        try:
+            old_conn = sqlite3.connect(str(db_path))
+            old_conn.row_factory = sqlite3.Row
+            row = old_conn.execute(
+                "SELECT college_name, college_short, coordinator_name, coordinator_email, academic_cycle, gpa_scale, one_offer_policy "
+                "FROM institution_config WHERE institution_id = 1"
+            ).fetchone()
+            if row:
+                saved_inst_row = dict(row)
+            old_conn.close()
+        except sqlite3.Error:
+            saved_inst_row = None
         db_path.unlink()
 
     conn = sqlite3.connect(str(db_path))
@@ -456,6 +480,25 @@ def run_etl(
     for script_name in ("schema.sql", "views.sql"):
         sql_text = (SQL_DIR / script_name).read_text(encoding="utf-8")
         conn.executescript(sql_text)
+
+    if saved_inst_row is not None:
+        conn.execute(
+            """
+            UPDATE institution_config
+               SET college_name = ?, college_short = ?, coordinator_name = ?, coordinator_email = ?,
+                   academic_cycle = ?, gpa_scale = ?, one_offer_policy = ?, updated_at = datetime('now')
+             WHERE institution_id = 1
+            """,
+            (
+                saved_inst_row["college_name"],
+                saved_inst_row["college_short"],
+                saved_inst_row["coordinator_name"],
+                saved_inst_row["coordinator_email"],
+                saved_inst_row["academic_cycle"],
+                saved_inst_row["gpa_scale"],
+                saved_inst_row["one_offer_policy"],
+            ),
+        )
 
     skill_id_map: dict[str, int] = {}
     for s in SKILLS:

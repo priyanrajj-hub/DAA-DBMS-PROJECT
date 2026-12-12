@@ -69,4 +69,16 @@ BRANCHES: dict[str, list[str]] = {
     "MECH": ["mech", "mechanical", "mech engg", "mechanical engineering"],
 }
 
+# Additional real-world college departments supported seamlessly when uploaded by other institutions.
+EXTRA_COLLEGE_BRANCHES: dict[str, list[str]] = {
+    "AIML": ["aiml", "ai & ml", "ai/ml", "artificial intelligence", "artificial intelligence and machine learning"],
+    "AIDS": ["aids", "ai & ds", "ai/ds", "data science", "artificial intelligence and data science"],
+    "CIVIL": ["civil", "civil engineering", "civil engg"],
+    "CHEM": ["chem", "chemical", "chemical engineering"],
+    "BIOTECH": ["biotech", "biotechnology", "bio technology"],
+    "MCA": ["mca", "master of computer applications"],
+    "BCA": ["bca", "bachelor of computer applications"],
+    "MBA": ["mba", "pgdm", "master of business administration"],
+}
+
 KINDS: tuple[str, ...] = ("PLACEMENT", "INTERNSHIP", "PROJECT")

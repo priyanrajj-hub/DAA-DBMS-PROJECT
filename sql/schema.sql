@@ -86,8 +86,25 @@ CREATE TABLE allocation (
     student_id         INTEGER NOT NULL REFERENCES student(student_id) ON DELETE CASCADE,
     opening_id         INTEGER NOT NULL REFERENCES opening(opening_id) ON DELETE CASCADE,
     is_manual_override INTEGER NOT NULL DEFAULT 0 CHECK (is_manual_override IN (0, 1)),
+    offer_status       TEXT    NOT NULL DEFAULT 'PENDING' CHECK (offer_status IN ('PENDING', 'ACCEPTED', 'DECLINED', 'HOLD')),
+    offer_updated_at   TEXT,
     PRIMARY KEY (run_id, student_id)
 );
+
+-- Active college / institution configuration so any college can customize & run drives.
+CREATE TABLE IF NOT EXISTS institution_config (
+    institution_id      INTEGER PRIMARY KEY CHECK (institution_id = 1),
+    college_name        TEXT    NOT NULL DEFAULT 'Campus Career & Placement Cell',
+    college_short       TEXT    NOT NULL DEFAULT 'AllocIQ Campus',
+    coordinator_name    TEXT    NOT NULL DEFAULT 'Training & Placement Officer',
+    coordinator_email   TEXT    NOT NULL DEFAULT 'placement@college.edu',
+    academic_cycle      TEXT    NOT NULL DEFAULT '2026–27 Placement Cycle',
+    gpa_scale           REAL    NOT NULL DEFAULT 10.0 CHECK (gpa_scale IN (4.0, 10.0, 100.0)),
+    one_offer_policy    TEXT    NOT NULL DEFAULT 'PER_CATEGORY' CHECK (one_offer_policy IN ('PER_CATEGORY', 'SINGLE_BEST_OFFER')),
+    updated_at          TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+INSERT OR IGNORE INTO institution_config(institution_id) VALUES (1);
 
 -- Audit log of every repair performed by the ETL pipeline.
 CREATE TABLE data_quality_log (
