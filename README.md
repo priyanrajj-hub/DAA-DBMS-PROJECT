@@ -1,1 +1,297 @@
-# DAA-DBMS-PROJECT
+# AllocIQ — Bipartite Matching Placement & Allocation System
+
+> **Live Vercel App**: [`https://allociq.vercel.app`](https://allociq.vercel.app) *(protected by Vercel team SSO by default; disable Deployment Protection in Vercel Project Settings if public unauthenticated access is desired)*  
+> **DBMS + DAA Course & Portfolio Project** · Full-stack college allocation engine assigning ~150 students across **Placements**, **Internships**, and **Faculty Projects** under seat capacities, multi-criteria eligibility rules, and two-sided preferences.
+
+AllocIQ ingests deliberately messy ("unstructured") student CSVs and opening JSONs—or **live real-world placement CSVs fetched directly from GitHub/URLs**—into a **3NF SQLite database** guarded by **capacity triggers**, enriches openings with **real company logos, domains, roles, locations, and CTC/stipend metadata**, models allocation as a **capacitated bipartite flow network** solved by **6 pure-Python algorithms** (zero `networkx` or `ortools` in core algorithms), and presents an **interactive 3D topology + React Flow** web workbench featuring a **step-through augmenting path visualizer**.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    RAW["Messy Raw Files<br/>students_raw.csv + openings_raw.json"] --> ETL["ETL Pipeline (etl/)<br/>Word-boundary Regex + difflib + Median Imputation"]
+    ETL --> LOG["data_quality_log<br/>(1,425 audited repairs)"]
+    ETL --> DB["SQLite 3NF Database<br/>data/placement.db"]
+    DB --> VIEWS["SQL Views<br/>v_candidate_edges, v_opening_fill_rate, ..."]
+    VIEWS --> ALG["Pure Python Solvers (core/algorithms/)<br/>FlowNet: Greedy, FF, EK, Dinic, MCMF, Gale-Shapley"]
+    ALG --> DB
+    DB --> API["FastAPI REST API (api/)<br/>Read-only SQL Console + Triggered Overrides"]
+    API --> UI["React + Vite + TypeScript UI (frontend/)<br/>9 Screens · Dark/Light · Recharts + React Flow"]
+```
+
+---
+
+## Repository Structure
+
+```text
+DAA-DBMS-PROJECT/
+├── api/                     # FastAPI app, Pydantic schemas, modular route handlers
+│   ├── main.py              # Lifespan auto-seeding + CORS + static SPA serving
+│   ├── schemas.py
+│   └── routes/              # dashboard, data_studio, matching, entities, sql_console, overrides
+├── core/
+│   ├── config.py            # Canonical skill/branch alias dictionaries & paths
+│   └── algorithms/          # Pure Python DAA engine (no networkx / ortools)
+│       ├── flow_net.py      # Shared residual network FlowNet (edges i and i^1)
+│       ├── solvers.py       # Greedy, Ford-Fulkerson (+ step tracer), EK, Dinic, MCMF, GS
+│       ├── evaluator.py     # Validation, blocking pairs count, metrics
+│       └── benchmark.py     # Scalability benchmark (100 -> 3,200 students)
+├── db/
+│   └── database.py          # RW & strict read-only (set_authorizer) SQLite connections & seeding
+├── etl/
+│   ├── generator.py         # Seeded messy generator (150 students + 8 duplicates, 42 openings)
+│   ├── cleaner.py           # Pure regex/difflib/imputation parsers
+│   └── pipeline.py          # Side-by-side preview builder + 3NF loader + audit logger
+├── sql/
+│   ├── schema.sql           # 3NF tables, CHECK constraints, FKs, composite PKs, triggers, indexes
+│   ├── views.sql            # 9 analytical & bipartite graph SQL views
+│   └── queries.sql          # 10 nested/correlated SQL report queries (Q1..Q10)
+├── frontend/                # React 19 + Vite + TypeScript + Tailwind CSS + Recharts + React Flow
+├── tests/                   # Pytest suite (200-instance brute-force proofs, ETL, triggers, API)
+├── docs/ARCHITECTURE.md     # Extended architecture & PostgreSQL migration notes
+├── data/                    # Generated raw files and SQLite database (placement.db)
+├── results/                 # Exported comparison, query output, and benchmark CSV/JSON
+├── Dockerfile               # Multi-stage production container (Node build + FastAPI runtime)
+├── Makefile                 # make dev | make run | make test | make benchmark
+└── run.py                   # Single-command launcher
+```
+
+---
+
+## How to Run
+
+### 1. Single-Command Production Launch (Recommended)
+Seeds `data/placement.db` on first run (if absent), builds `frontend/dist` if missing, and serves both the FastAPI API and React SPA on **http://127.0.0.1:8000**:
+
+```bash
+pip install -r requirements.txt
+python run.py
+```
+
+### 2. Development Mode (Hot-Reload Backend + Vite Dev Server)
+Runs FastAPI on `:8000` and Vite on `:5173` (with `/api` proxied cleanly):
+
+```bash
+make dev
+# or: python run.py --dev
+```
+
+### 3. Run All Correctness, ETL, Trigger & API Tests
+```bash
+python -m pytest -v
+```
+
+### 4. Run Scalability Benchmark (100 → 3,200 students)
+```bash
+python -m core.algorithms.benchmark
+```
+
+### 5. Docker
+```bash
+docker build -t allociq .
+docker run -p 8000:8000 allociq
+```
+
+---
+
+## Design Decisions
+
+1. **Pure-Python Residual Network (`FlowNet`)**: Every flow algorithm shares a flat adjacency-list residual graph where edge `i` and `i ^ 1` are forward/backward partners. No external graph or LP libraries (`networkx`, `ortools`) are used so every line is explainable in a viva.
+2. **Latest-Run Scoping in SQL Views**: `v_latest_algo_run` scopes `v_allocation_detail`, `v_final_allocation`, `v_opening_fill_rate`, and `v_algo_comparison` to the most recent `run_id` per `(algorithm, kind)` so re-running solvers in Matching Lab never produces duplicate counts in reporting views.
+3. **Dual Capacity Triggers (`INSERT` & `UPDATE`)**: Both `trg_capacity` (`BEFORE INSERT ON allocation`) and `trg_capacity_update` (`BEFORE UPDATE OF opening_id, run_id ON allocation`) enforce opening capacities inside SQLite so neither fresh placements nor manual override reassignments can ever exceed an opening's `capacity`.
+4. **Strict Read-Only SQL Console**: In addition to rejecting mutation keywords and multi-statement strings, the SQL Console opens SQLite in URI `?mode=ro` with a C-level `sqlite3.Connection.set_authorizer` callback permitting only `SELECT`, `READ`, and scalar functions.
+5. **Step-Through Subgraph Focusing**: In Matching Lab's Ford-Fulkerson step-through mode, a toggleable *Focus active path* view spotlights the nodes and residual edges participating in the active augmenting path alongside `S` and `T`, keeping node text, live seat dots (`●●●●○`), and backward re-routing badges (`rev: 1->0`) crisp and readable even on a 150-student dataset.
+6. **PostgreSQL Portability**: `sql/schema.sql` uses standard relational SQL. Moving to PostgreSQL only requires replacing `AUTOINCREMENT` with `GENERATED ALWAYS AS IDENTITY`, omitting `PRAGMA foreign_keys = ON`, and converting the two SQLite `BEFORE INSERT/UPDATE` triggers into a PL/pgSQL trigger function.
+
+---
+
+## Unstructured Data & ETL Pipeline (`etl/`)
+
+`etl/generator.py` writes seeded (`seed=42`) messy files:
+- `data/raw/students_raw.csv` (158 rows = 150 students + 8 degraded duplicates): mixed CGPA (`"7.84"`, `"7,84"`, `"78.4%"`, `"78.4"`, `"N/A"`, `"-"`), messy branch names (`"C.S.E"`, `"computer science & engg"`, `"Electrical "`), mixed-case/spaced roll numbers, text backlogs (`"none"`, `"NIL"`), free-text resumes with skill aliases (`py`, `cpp`, `postgres`, `scikit-learn`) plus decoy terms (`javascript` must not match `java`), and typo-ridden free-text preference chains (`"GOOGLE then Zoho | tcs -> Wipro"`).
+- `data/raw/openings_raw.json` (42 openings: 20 placement, 12 internship, 10 project, every opening capacity `> 1`): inconsistent JSON keys (`company` / `Company Name` / `org`, `cgpa_cutoff` / `min cgpa`, `vacancies` / `seats`) and values (`">=7.5"`, `"7,5+"`, `"4 seats"`, `"up to 1"`, `"all branches"`).
+
+`etl/cleaner.py` & `etl/pipeline.py` normalize all records into 3NF SQLite and log **1,425 audited repairs** across **13 issue types** into `data_quality_log` (including `skill_alias_mapped`, `inconsistent_key_mapped`, `fuzzy_company_matched` via `difflib` at cutoff `0.75`, `branch_normalized`, `roll_no_normalized`, `backlog_text_parsed`, `kind_normalized`, `cutoff_text_parsed`, `comma_decimal_fixed`, `percent_converted_to_cgpa`, `missing_cgpa_imputed_branch_median`, `capacity_text_parsed`, and `duplicate_student`).
+
+In **Data Studio**, users can also:
+- Upload custom CSV/JSON files, preview messy vs cleaned rows side by side, and click **Clean & Load**.
+- Fetch **real online datasets** (`etl/online_adapter.py`) such as the 215-record public campus recruitment CSV from GitHub (`Placement_Data_Full_Class.csv`) or any custom CSV/JSON URL.
+- Inspect real company logos, domains, roles, locations, and CTC/stipend packages enriched via `core/org_metadata.py`.
+
+---
+
+## Database Design (3NF Schema & ER Diagram)
+
+Tables normalized to **3NF**: `student`, `skill`, `student_skill`, `opening`, `opening_skill`, `opening_branch`, `preference`, `algo_run`, `allocation`, `data_quality_log`.
+
+```mermaid
+erDiagram
+    STUDENT {
+        int student_id PK
+        text roll_no UK
+        text name
+        text branch
+        real cgpa
+        int cgpa_imputed
+        int backlogs
+        text resume_text
+    }
+    SKILL {
+        int skill_id PK
+        text skill_name UK
+    }
+    STUDENT_SKILL {
+        int student_id PK,FK
+        int skill_id PK,FK
+    }
+    OPENING {
+        int opening_id PK
+        text org_name
+        text kind
+        text title
+        int capacity
+        real min_cgpa
+        int max_backlogs
+    }
+    OPENING_SKILL {
+        int opening_id PK,FK
+        int skill_id PK,FK
+    }
+    OPENING_BRANCH {
+        int opening_id PK,FK
+        text branch PK
+    }
+    PREFERENCE {
+        int student_id PK,FK
+        int opening_id PK,FK
+        int rank
+    }
+    ALGO_RUN {
+        int run_id PK
+        text algorithm
+        text kind
+        int matched
+        real avg_rank
+        int top_choice
+        int blocking_pairs
+        real runtime_ms
+        int augmentations
+        text created_at
+    }
+    ALLOCATION {
+        int run_id PK,FK
+        int student_id PK,FK
+        int opening_id FK
+        int is_manual_override
+    }
+    DATA_QUALITY_LOG {
+        int log_id PK
+        text source
+        text issue
+        text detail
+        text raw_value
+        text cleaned_value
+    }
+
+    STUDENT ||--o{ STUDENT_SKILL : "has"
+    SKILL ||--o{ STUDENT_SKILL : "referenced by"
+    OPENING ||--o{ OPENING_SKILL : "requires"
+    SKILL ||--o{ OPENING_SKILL : "demanded by"
+    OPENING ||--o{ OPENING_BRANCH : "allows"
+    STUDENT ||--o{ PREFERENCE : "ranks"
+    OPENING ||--o{ PREFERENCE : "ranked by"
+    ALGO_RUN ||--o{ ALLOCATION : "records"
+    STUDENT ||--o{ ALLOCATION : "assigned in"
+    OPENING ||--o{ ALLOCATION : "allocates"
+```
+
+### SQL Views & 10 Report Queries
+- **Views (`sql/views.sql`)**: `v_edge_raw`, `v_candidate_edges` (`score = 50 * skill_coverage + 5 * cgpa`), `v_latest_algo_run`, `v_allocation_detail`, `v_final_allocation`, `v_opening_fill_rate`, `v_unplaced_students`, `v_branch_placement`, `v_algo_comparison`.
+- **Report Queries (`sql/queries.sql`)**: 10 nested/correlated SQL queries using correlated subqueries (`Q1`), `NOT EXISTS` (`Q2`), nested aggregates (`Q3`), `IN` (`Q5`, `Q6`), subquery in `HAVING` (`Q7`), `EXCEPT` (`Q8`: students placed by max-flow but missed by greedy), and derived tables (`Q9`).
+
+---
+
+## Algorithms & Complexity (`core/algorithms/`)
+
+Flow network construction: `Source --(1)--> Student --(1)--> Opening --(capacity)--> Sink`.  
+Min-Cost edge weight: `cost = 10 * student_rank + (100 - company_score) // 4`.
+
+| Algorithm | Strategy | Time Complexity | Optimal Cardinality? | Preference / Stability Property |
+|---|---|---|---|---|
+| **Greedy Baseline** | Highest CGPA picks first free rank | `O(S log S + E)` | No | Locally greedy; blocks downstream students |
+| **Ford-Fulkerson** | DFS augmenting paths (with step tracer) | `O(E · F)` (`F ≤ S`) | Yes | Arbitrary DFS tie-breaking |
+| **Edmonds-Karp** | BFS shortest augmenting paths | `O(V · E²)` | Yes | Polynomial independent of capacities |
+| **Dinic** | Level graph + blocking flow DFS | `O(E · √V)` on unit bipartite graphs | Yes | Fastest max-flow at scale |
+| **Min-Cost Max-Flow** | Successive shortest paths (SPFA + SLF) | `O(F · V · E)` | Yes | Cheapest total preference + quality cost |
+| **Gale-Shapley** | Student-proposing deferred acceptance | `O(E)` proposals | No | **0 blocking pairs** (student-optimal stable) |
+
+---
+
+## Experimental Results (Seed 42 · 150 Students · 42 Openings · 201 Total Seats)
+
+### Placement (20 Openings, 108 Seats)
+
+| Algorithm | Matched | Avg Rank | #1 Choices | Blocking Pairs | Runtime (ms) |
+|---|---:|---:|---:|---:|---:|
+| Greedy | 74 | 2.85 | 20 | 17 | 0.041 |
+| Gale-Shapley | 75 | 2.92 | 23 | **0** | 0.062 |
+| Ford-Fulkerson | **88** | 3.84 | 10 | 51 | 0.974 |
+| Edmonds-Karp | **88** | 3.64 | 13 | 45 | 1.653 |
+| Dinic | **88** | 3.64 | 13 | 45 | 0.390 |
+| Min-Cost Max-Flow | **88** | **3.23** | 15 | 35 | 5.521 |
+
+- **Internship (12 openings, 56 seats)**: Max-flow & MCMF match **47** students (`avg_rank 2.36` on MCMF) vs Greedy **42** and Gale-Shapley **44** (`0` blocking pairs).
+- **Project (10 openings, 37 seats)**: All solvers fill all **37** seats; Min-Cost Max-Flow raises #1 choices from **12** (DFS FF) and **19** (Greedy) to **32** (`avg_rank 1.16`).
+- **Key Takeaway**: Max-flow seats **14 more students (+18.9%)** than Greedy in Placement (`88` vs `74`). Among maximum-cardinality allocations, Min-Cost Max-Flow lowers average preference rank from `3.84` down to `3.23`.
+
+### Scalability Benchmark (Synthetic Bipartite Instances, `openings = n/8`, `degree = 6`, `capacity = 6`)
+
+| Students | Edges | Greedy (ms) | Gale-Shapley (ms) | Dinic (ms) | Ford-Fulkerson (ms) | Edmonds-Karp (ms) | Min-Cost Max-Flow (ms) |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100 | 600 | 0.040 | 0.136 | 0.507 | 0.951 | 2.097 | 6.681 |
+| 200 | 1,200 | 0.061 | 0.284 | 0.907 | 2.655 | 7.918 | 26.842 |
+| 400 | 2,400 | 0.134 | 0.599 | 1.806 | 8.711 | 32.446 | 113.624 |
+| 800 | 4,800 | 0.280 | 2.016 | 3.955 | 30.692 | 126.716 | 437.344 |
+| 1,600 | 9,600 | 0.937 | 3.201 | 8.367 | 174.295 | 503.194 | 2,714.195 |
+| 3,200 | 19,200 | 1.405 | 11.343 | **20.333** | 620.045 | 2,634.493 | 13,377.037 |
+
+At 3,200 students (19,200 candidate edges), **Dinic finishes in 20.3 ms** — **30× faster than Ford-Fulkerson** and **129× faster than Edmonds-Karp**.
+
+---
+
+## Viva Q&A
+
+1. **Why is bipartite matching a max-flow problem?**  
+   Because all edge capacities (`1` on `S -> student` and `student -> opening`, integer `c` on `opening -> T`) are integers. By the **Integrality Theorem**, an integral maximum `s-t` flow corresponds 1-to-1 to a valid maximum-cardinality assignment where every student gets at most 1 seat and every opening receives at most `c` students.
+2. **Why does Greedy fail?**  
+   Greedy locks high-CGPA students into their first available slot without backtracking. An early student may consume the *only* eligible seat of a constrained student, even though the early student had alternate openings available. Augmenting paths use **backward residual edges** to re-route earlier placements and unlock strictly more total seats (`88` vs `74`).
+3. **Max-Flow vs Stable Matching (Gale-Shapley)?**  
+   They optimize fundamentally different objectives: **Max-Flow** maximizes *total seats filled* (`88`), even if some student–company pairs would mutually prefer each other (`35`–`51` blocking pairs). **Gale-Shapley** eliminates *all blocking pairs* (`0` blocking pairs) so no pair wants to defect, at the expense of leaving `13` fewer students placed in Placement (`75` vs `88`).
+4. **Why Dinic here?**  
+   Our network has unit-capacity edges from `S` into students and between students and openings. On unit-capacity bipartite networks, Dinic's blocking-flow phases bound the maximum phase length to `O(√V)`, tightening runtime from `O(V²E)` down to **`O(E · √V)`** (`20.3 ms` for 3,200 students).
+5. **Why Min-Cost Max-Flow?**  
+   Standard max-flow treats every maximum-cardinality matching equally, often yielding poor average preference ranks (`3.84` for DFS Ford-Fulkerson). Assigning edge cost `10·rank + (100 - score)//4` guarantees we pick the **best preference satisfaction among all maximum-cardinality solutions** (`avg_rank 3.23`).
+6. **How does the database itself prevent over-allocation?**  
+   Both `trg_capacity` (`BEFORE INSERT`) and `trg_capacity_update` (`BEFORE UPDATE`) execute inside SQLite on `allocation`. Even if application code attempts a manual override into a full opening, SQLite raises an `IntegrityError` (`capacity exceeded for opening`) and aborts the transaction.
+
+---
+
+## Resume Bullet
+
+> **AllocIQ — Bipartite Matching Placement & Allocation System** *(Python, FastAPI, SQLite, React, TypeScript)*  
+> Engineered an end-to-end allocation platform that cleans messy free-text resumes and inconsistent JSON schemas into a trigger-guarded 3NF SQL database (1,425 audited repairs), implements 6 matching/flow solvers from scratch (placing **18.9% more students** than a greedy baseline; **Dinic 30× faster** than Ford-Fulkerson at 3,200 students), and provides an interactive React Flow augmenting-path stepper verified against brute force on 200 random instances.
+
+---
+
+## Deploying to Production (Vercel Full-Stack Included)
+
+AllocIQ ships ready for **single-project full-stack deployment on Vercel** via [`vercel.json`](vercel.json) and [`api/index.py`](api/index.py):
+- **Frontend**: Builds `frontend/` (`npm run build`) and serves `frontend/dist` directly from Vercel's CDN.
+- **Backend**: Serves all `/api/*` FastAPI routes as a Python Serverless Function (`api/index.py`), automatically seeding a writable SQLite DB at `/tmp/allociq_data/placement.db` on cold start from bundled `data/raw/`.
+- Deploy with one command:
+  ```bash
+  vercel deploy --prod --yes
+  ```
+- Alternatively, deploy the included `Dockerfile` on **Render** or **Railway**.

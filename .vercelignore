@@ -1,0 +1,12 @@
+.git/
+.pytest_cache/
+__pycache__/
+*.pyc
+frontend/node_modules/
+data/*.db
+data/placement.db
+tests/
+docs/
+Makefile
+Dockerfile
+.dockerignore

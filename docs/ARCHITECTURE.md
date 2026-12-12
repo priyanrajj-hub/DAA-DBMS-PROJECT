@@ -1,0 +1,105 @@
+# AllocIQ — Architecture & Database Design
+
+## 1. System Architecture
+
+```mermaid
+flowchart LR
+    RAW["Raw Messy Inputs<br/>students_raw.csv + openings_raw.json"] --> ETL["ETL Pipeline (etl/)<br/>Regex + difflib + Median Imputation"]
+    ETL --> LOG["data_quality_log<br/>(Audit Trail)"]
+    ETL --> DB["SQLite 3NF DB<br/>(data/placement.db)"]
+    DB --> VIEWS["SQL Views<br/>(v_candidate_edges, ...)"]
+    VIEWS --> DAA["Pure Python Solvers (core/algorithms/)<br/>FlowNet: Greedy, FF, EK, Dinic, MCMF, GS"]
+    DAA --> DB
+    DB --> API["FastAPI Backend (api/)"]
+    API --> UI["React + Vite + TypeScript UI (frontend/)<br/>Dashboard · Matching Lab · SQL Console · Overrides"]
+```
+
+## 2. Entity-Relationship Diagram (3NF Schema)
+
+```mermaid
+erDiagram
+    STUDENT {
+        int student_id PK
+        text roll_no UK
+        text name
+        text branch
+        real cgpa
+        int cgpa_imputed
+        int backlogs
+        text resume_text
+    }
+    SKILL {
+        int skill_id PK
+        text skill_name UK
+    }
+    STUDENT_SKILL {
+        int student_id PK,FK
+        int skill_id PK,FK
+    }
+    OPENING {
+        int opening_id PK
+        text org_name
+        text kind
+        text title
+        int capacity
+        real min_cgpa
+        int max_backlogs
+    }
+    OPENING_SKILL {
+        int opening_id PK,FK
+        int skill_id PK,FK
+    }
+    OPENING_BRANCH {
+        int opening_id PK,FK
+        text branch PK
+    }
+    PREFERENCE {
+        int student_id PK,FK
+        int opening_id PK,FK
+        int rank
+    }
+    ALGO_RUN {
+        int run_id PK
+        text algorithm
+        text kind
+        int matched
+        real avg_rank
+        int top_choice
+        int blocking_pairs
+        real runtime_ms
+        int augmentations
+        text created_at
+    }
+    ALLOCATION {
+        int run_id PK,FK
+        int student_id PK,FK
+        int opening_id FK
+        int is_manual_override
+    }
+    DATA_QUALITY_LOG {
+        int log_id PK
+        text source
+        text issue
+        text detail
+        text raw_value
+        text cleaned_value
+    }
+
+    STUDENT ||--o{ STUDENT_SKILL : "has"
+    SKILL ||--o{ STUDENT_SKILL : "tagged on"
+    OPENING ||--o{ OPENING_SKILL : "requires"
+    SKILL ||--o{ OPENING_SKILL : "required by"
+    OPENING ||--o{ OPENING_BRANCH : "allows"
+    STUDENT ||--o{ PREFERENCE : "ranks"
+    OPENING ||--o{ PREFERENCE : "ranked by"
+    ALGO_RUN ||--o{ ALLOCATION : "produces"
+    STUDENT ||--o{ ALLOCATION : "seated in"
+    OPENING ||--o{ ALLOCATION : "fills"
+```
+
+## 3. PostgreSQL Portability Notes
+
+The SQLite schema (`sql/schema.sql`) avoids SQLite-proprietary structures except three lightweight constructs:
+1. `PRAGMA foreign_keys = ON;` -> Enabled by default in PostgreSQL.
+2. `INTEGER PRIMARY KEY AUTOINCREMENT` on `algo_run` / `data_quality_log` -> Replace with `INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY`.
+3. `CREATE TRIGGER trg_capacity BEFORE INSERT ON allocation ... RAISE(ABORT, ...)` -> Replace with a PL/pgSQL `BEFORE INSERT OR UPDATE` trigger function raising `ERRCODE = 'check_violation'`.

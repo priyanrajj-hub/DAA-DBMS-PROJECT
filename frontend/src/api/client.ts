@@ -1,0 +1,220 @@
+import type {
+  AlgorithmName,
+  BenchmarkRow,
+  CategoryKind,
+  CompareResponse,
+  DashboardResponse,
+  DataPreviewResponse,
+  DataStudioOverviewResponse,
+  FordFulkersonTraceResponse,
+  MatchingGraphResponse,
+  OpeningDetailResponse,
+  OpeningSummary,
+  StudentDetailResponse,
+  StudentSummary,
+} from "../types/api";
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const errBody = await res.json();
+      if (errBody?.detail) {
+        detail = typeof errBody.detail === "string" ? errBody.detail : JSON.stringify(errBody.detail);
+      }
+    } catch {
+      detail = (await res.text()) || detail;
+    }
+    throw new Error(detail);
+  }
+  return (await res.json()) as T;
+}
+
+export const api = {
+  getDashboard: (kind: CategoryKind, algorithm: AlgorithmName) =>
+    request<DashboardResponse>(`/api/dashboard?kind=${kind}&algorithm=${algorithm}`),
+
+  getDataStudioOverview: () =>
+    request<DataStudioOverviewResponse>("/api/data-studio/overview"),
+
+  previewUploads: (studentsFile: File | null, openingsFile: File | null) => {
+    const fd = new FormData();
+    if (studentsFile) fd.append("students_file", studentsFile);
+    if (openingsFile) fd.append("openings_file", openingsFile);
+    return request<DataPreviewResponse>("/api/data-studio/preview", { method: "POST", body: fd });
+  },
+
+  cleanAndLoad: (studentsFile: File | null, openingsFile: File | null) => {
+    const fd = new FormData();
+    if (studentsFile) fd.append("students_file", studentsFile);
+    if (openingsFile) fd.append("openings_file", openingsFile);
+    return request<{ status: string; algo_runs_created: number; etl_summary: { stats: DataPreviewResponse["stats"] } }>(
+      "/api/data-studio/clean-and-load",
+      { method: "POST", body: fd }
+    );
+  },
+
+  resetSynthetic: () =>
+    request<{ status: string; algo_runs_created: number }>("/api/data-studio/reset-synthetic", {
+      method: "POST",
+    }),
+
+  getOnlinePresets: () =>
+    request<{
+      presets: { id: string; label: string; description: string; source_url: string }[];
+    }>("/api/data-studio/online-presets"),
+
+  loadOnlineDataset: (payload: {
+    preset_id?: string | null;
+    students_url?: string | null;
+    openings_url?: string | null;
+    preview_only?: boolean;
+  }) =>
+    request<{
+      status: string;
+      source_label: string;
+      preview?: DataPreviewResponse;
+      algo_runs_created?: number;
+      etl_summary?: { stats: DataPreviewResponse["stats"] };
+    }>("/api/data-studio/load-online", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  getMatchingGraph: (kind: CategoryKind, algorithm: AlgorithmName) =>
+    request<MatchingGraphResponse>(`/api/matching/graph?kind=${kind}&algorithm=${algorithm}`),
+
+  runAlgorithm: (kind: CategoryKind, algorithm: AlgorithmName) =>
+    request<MatchingGraphResponse>("/api/matching/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, algorithm }),
+    }),
+
+  getFordFulkersonTrace: (kind: CategoryKind) =>
+    request<FordFulkersonTraceResponse>(`/api/matching/trace?kind=${kind}`),
+
+  getCompare: (kind: CategoryKind) =>
+    request<CompareResponse>(`/api/matching/compare?kind=${kind}`),
+
+  getBenchmark: () =>
+    request<{ cached: boolean; series: BenchmarkRow[] }>("/api/matching/benchmark"),
+
+  runBenchmark: () =>
+    request<{ cached: boolean; series: BenchmarkRow[] }>("/api/matching/benchmark/run", {
+      method: "POST",
+    }),
+
+  getStudents: (search = "", branch = "") =>
+    request<{ students: StudentSummary[] }>(
+      `/api/students?search=${encodeURIComponent(search)}&branch=${encodeURIComponent(branch)}`
+    ),
+
+  getStudentDetail: (studentId: number) =>
+    request<StudentDetailResponse>(`/api/students/${studentId}`),
+
+  getOpenings: (kind: string, algorithm: AlgorithmName) =>
+    request<{ openings: OpeningSummary[] }>(
+      `/api/openings?kind=${encodeURIComponent(kind)}&algorithm=${algorithm}`
+    ),
+
+  getOpeningDetail: (openingId: number, algorithm: AlgorithmName) =>
+    request<OpeningDetailResponse>(`/api/openings/${openingId}?algorithm=${algorithm}`),
+
+  getSqlPresets: () =>
+    request<{
+      queries: { id: string; title: string; sql: string }[];
+      schema_objects: { type: string; name: string }[];
+    }>("/api/sql/presets"),
+
+  executeSql: (sql: string) =>
+    request<{
+      columns: string[];
+      rows: unknown[][];
+      row_count: number;
+      truncated: boolean;
+      runtime_ms: number;
+    }>("/api/sql/execute", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sql }),
+    }),
+
+  getOverrideContext: (kind: CategoryKind, algorithm: AlgorithmName) =>
+    request<{
+      run: {
+        run_id: number;
+        algorithm: AlgorithmName;
+        kind: CategoryKind;
+        matched: number;
+        avg_rank: number | null;
+        top_choice: number;
+        blocking_pairs: number;
+      };
+      students: {
+        student_id: number;
+        roll_no: string;
+        name: string;
+        branch: string;
+        cgpa: number;
+        backlogs: number;
+        current_opening_id: number | null;
+        current_org_name: string | null;
+        is_manual_override: number | null;
+      }[];
+      openings: {
+        opening_id: number;
+        org_name: string;
+        kind: CategoryKind;
+        title: string | null;
+        logo_url?: string | null;
+        brand_color?: string | null;
+        package_display?: string | null;
+        capacity: number;
+        min_cgpa: number;
+        max_backlogs: number;
+        filled: number;
+      }[];
+    }>(`/api/overrides/context?kind=${kind}&algorithm=${algorithm}`),
+
+  moveOverride: (runId: number, studentId: number, targetOpeningId: number | null) =>
+    request<{ status: string; message: string }>("/api/overrides/move", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        run_id: runId,
+        student_id: studentId,
+        target_opening_id: targetOpeningId,
+      }),
+    }),
+
+  getExportReportData: (algorithm: AlgorithmName) =>
+    request<{
+      algorithm: AlgorithmName;
+      summary: {
+        total_students: number;
+        total_openings: number;
+        total_seats: number;
+        total_allocations_in_view: number;
+      };
+      comparison: CompareResponse["algorithms"];
+      branch_stats: {
+        kind: CategoryKind;
+        matched: number;
+        branches: { branch: string; students: number; placed: number; placed_pct: number }[];
+      }[];
+      allocations: {
+        roll_no: string;
+        name: string;
+        branch: string;
+        cgpa: number;
+        kind: CategoryKind;
+        org_name: string;
+        title: string | null;
+        pref_rank: number | null;
+        is_manual_override: number;
+      }[];
+    }>(`/api/export/report-data?algorithm=${algorithm}`),
+};

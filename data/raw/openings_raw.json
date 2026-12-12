@@ -1,0 +1,512 @@
+[
+  {
+    "org": "Google",
+    "role_type": "FTE",
+    "vacancies": 4,
+    "cgpa_cutoff": "7.8",
+    "depts": "cs/IT/CCE",
+    "skills": "c++; core java",
+    "arrears": "nil",
+    "aka": [
+      "google"
+    ],
+    "title": "Software / Core Engineer"
+  },
+  {
+    "company": "Microsoft",
+    "type": "placement",
+    "openings": "02",
+    "min cgpa": "8.2",
+    "branches": "CSE; IT; CCE",
+    "skills_needed": "algorithms; c++; core java",
+    "backlog_policy": "up to 1",
+    "aka": [
+      "microsoft"
+    ],
+    "title": "Software / Core Engineer"
+  },
+  {
+    "Company Name": "Amazon",
+    "category": "placement",
+    "seats": "4",
+    "Minimum CGPA": "8.4",
+    "eligible branches": "all branches",
+    "Required Skills": "postgres; java; py",
+    "backlogs allowed": "0",
+    "aka": [
+      "amazon"
+    ],
+    "title": "Software / Core Engineer"
+  },
+  {
+    "company": "Flipkart",
+    "type": "FTE",
+    "openings": "04",
+    "min cgpa": ">=8.4",
+    "branches": "CSE, IT, CCE, ece",
+    "skills_needed": "core java / cpp / dsa / ml",
+    "backlog_policy": "nil",
+    "aka": [
+      "flipkart"
+    ],
+    "title": "Software / Core Engineer"
+  },
+  {
+    "company": "Adobe India",
+    "type": "Placement",
+    "openings": "2 seats",
+    "min cgpa": "8,2",
+    "branches": "e.c.e & EEE & cce & MECH",
+    "skills_needed": "python3 & dsp & rtl",
+    "backlog_policy": "1 allowed",
+    "aka": [
+      "adobeindia"
+    ],
+    "title": "Hardware / Systems Engineer"
+  },
+  {
+    "org": "Qualcomm",
+    "role_type": "placement",
+    "vacancies": "3 seats",
+    "cgpa_cutoff": ">=8.1",
+    "depts": "c.s.e/information technology/CCE/e.c.e",
+    "skills": "data analysis, data structures, azure",
+    "arrears": "no backlogs",
+    "aka": [
+      "qualcomm"
+    ],
+    "title": "Software / Core Engineer"
+  },
+  {
+    "Company Name": "Texas Instruments",
+    "category": "Full-time",
+    "seats": "8",
+    "Minimum CGPA": "7.4",
+    "eligible branches": "CSE, IT, computer & communication",
+    "Required Skills": "python3, ml, mysql, data analysis",
+    "backlogs allowed": "0",
+    "aka": [
+      "texasinstruments"
+    ],
+    "title": "Software / Core Engineer"
+  },
+  {
+    "Company Name": "Zoho",
+    "category": "Full-time",
+    "seats": "06",
+    "Minimum CGPA": "6,8",
+    "eligible branches": "ece/electrical/CCE",
+    "Required Skills": "dsp, rtl, cisco, python",
+    "backlogs allowed": "up to 1",
+    "aka": [
+      "zoho"
+    ],
+    "title": "Hardware / Systems Engineer"
+  },
+  {
+    "org": "Freshworks",
+    "role_type": "Placement",
+    "vacancies": "06",
+    "cgpa_cutoff": "6.1+",
+    "depts": "CSE & it & CCE",
+    "skills": "data structures / gcp",
+    "arrears": "0",
+    "aka": [
+      "freshworks"
+    ],
+    "title": "Software / Core Engineer"
+  },
+  {
+    "company": "Deloitte",
+    "type": "Placement",
+    "openings": "9",
+    "min cgpa": "7,0",
+    "branches": "electronics & communication, eee, cce",
+    "skills_needed": "esp32, c++, dsp, iot",
+    "backlog_policy": "no backlogs",
+    "aka": [
+      "deloitte"
+    ],
+    "title": "Hardware / Systems Engineer"
+  },
+  {
+    "Company Name": "Accenture",
+    "category": "Full-time",
+    "seats": "05",
+    "Minimum CGPA": ">=7.3",
+    "eligible branches": "CSE & IT & CCE & ECE",
+    "Required Skills": "c++; html/css",
+    "backlogs allowed": "0",
+    "aka": [
+      "accenture"
+    ],
+    "title": "Software / Core Engineer"
+  },
+  {
+    "org": "Cognizant",
+    "role_type": "FTE",
+    "vacancies": "8",
+    "cgpa_cutoff": "7.1",
+    "depts": "CSE/it/CCE",
+    "skills": "sklearn & python",
+    "arrears": "nil",
+    "aka": [
+      "cognizant"
+    ],
+    "title": "Software / Core Engineer"
+  },
+  {
+    "org": "Capgemini",
+    "role_type": "Full-time",
+    "vacancies": "4",
+    "cgpa_cutoff": ">=6.9",
+    "depts": "all branches",
+    "skills": "power bi / scikit-learn / c++",
+    "arrears": "no backlogs",
+    "aka": [
+      "capgemini"
+    ],
+    "title": "Software / Core Engineer"
+  },
+  {
+    "Company Name": "HCLTech",
+    "category": "placement",
+    "seats": "4",
+    "Minimum CGPA": ">=6.1",
+    "eligible branches": "all branches",
+    "Required Skills": "data analysis; algorithms",
+    "backlogs allowed": "0",
+    "aka": [
+      "hcltech"
+    ],
+    "title": "Software / Core Engineer"
+  },
+  {
+    "company": "Tech Mahindra",
+    "type": "Placement",
+    "openings": "8 seats",
+    "min cgpa": ">=6.0",
+    "branches": "all branches",
+    "skills_needed": "dsa / core java / gcp / cpp",
+    "backlog_policy": "no backlogs",
+    "aka": [
+      "techmahindra"
+    ],
+    "title": "Software / Core Engineer"
+  },
+  {
+    "org": "Infosys",
+    "role_type": "FTE",
+    "vacancies": 6,
+    "cgpa_cutoff": "6.1",
+    "depts": "CSE/IT/cce/ECE",
+    "skills": "cpp & dsa & java",
+    "arrears": "no restriction",
+    "aka": [
+      "infosys"
+    ],
+    "title": "Software / Core Engineer"
+  },
+  {
+    "org": "TCS",
+    "role_type": "Placement",
+    "vacancies": "6",
+    "cgpa_cutoff": "6.3+",
+    "depts": "CSE, information technology, CCE",
+    "skills": "java; scikit-learn",
+    "arrears": "any",
+    "aka": [
+      "tcs"
+    ],
+    "title": "Software / Core Engineer"
+  },
+  {
+    "Company Name": "Wipro",
+    "category": "Placement",
+    "seats": "7",
+    "Minimum CGPA": "7.3",
+    "eligible branches": "electronics & communication, EEE, CCE",
+    "Required Skills": "vhdl / cpp / matlab",
+    "backlogs allowed": "1 allowed",
+    "aka": [
+      "wipro"
+    ],
+    "title": "Hardware / Systems Engineer"
+  },
+  {
+    "Company Name": "Bosch",
+    "category": "Full-time",
+    "seats": "06",
+    "Minimum CGPA": "6.3",
+    "eligible branches": "ECE & eee & CCE",
+    "Required Skills": "esp32, c++, tcp/ip",
+    "backlogs allowed": "no restriction",
+    "aka": [
+      "bosch"
+    ],
+    "title": "Hardware / Systems Engineer"
+  },
+  {
+    "Company Name": "Paytm",
+    "category": "FTE",
+    "seats": "6 seats",
+    "Minimum CGPA": "6.9+",
+    "eligible branches": "all branches",
+    "Required Skills": "java; algorithms; cloud; cpp",
+    "backlogs allowed": "any",
+    "aka": [
+      "paytm"
+    ],
+    "title": "Software / Core Engineer"
+  },
+  {
+    "company": "Google STEP",
+    "type": "Summer Internship",
+    "openings": "05",
+    "min cgpa": "8.1+",
+    "branches": "cs/it/CCE",
+    "skills_needed": "azure & pandas & sql",
+    "backlog_policy": "any",
+    "title": "Summer Intern"
+  },
+  {
+    "org": "Microsoft Explore",
+    "role_type": "internship",
+    "vacancies": "06",
+    "cgpa_cutoff": "8,2",
+    "depts": "all branches",
+    "skills": "aws & react",
+    "arrears": "no restriction",
+    "title": "Summer Intern"
+  },
+  {
+    "Company Name": "Intel Labs",
+    "category": "Summer Internship",
+    "seats": "6 seats",
+    "Minimum CGPA": "7,4",
+    "eligible branches": "ECE & EEE & CCE",
+    "Required Skills": "core java; cloud",
+    "backlogs allowed": "no backlogs",
+    "title": "Summer Intern"
+  },
+  {
+    "company": "NVIDIA",
+    "type": "Summer Internship",
+    "openings": "4 seats",
+    "min cgpa": "8.0+",
+    "branches": "ece; electrical; c c e",
+    "skills_needed": "python & vhdl & mqtt",
+    "backlog_policy": "1 allowed",
+    "title": "Summer Intern"
+  },
+  {
+    "Company Name": "Samsung R&D",
+    "category": "Intern",
+    "seats": 2,
+    "Minimum CGPA": ">=6.9",
+    "eligible branches": "all branches",
+    "Required Skills": "web development; python3; data analysis",
+    "backlogs allowed": "any",
+    "title": "Summer Intern"
+  },
+  {
+    "Company Name": "Razorpay",
+    "category": "internship",
+    "seats": 5,
+    "Minimum CGPA": "7,5",
+    "eligible branches": "all branches",
+    "Required Skills": "machine learning, web development, pandas",
+    "backlogs allowed": "0",
+    "title": "Summer Intern"
+  },
+  {
+    "Company Name": "Swiggy",
+    "category": "Intern",
+    "seats": "5 seats",
+    "Minimum CGPA": "7.2",
+    "eligible branches": "all branches",
+    "Required Skills": "scikit-learn, pandas, react",
+    "backlogs allowed": "up to 1",
+    "title": "Summer Intern"
+  },
+  {
+    "company": "Zomato",
+    "type": "Intern",
+    "openings": 3,
+    "min cgpa": "6.9+",
+    "branches": "ECE & EEE & cce",
+    "skills_needed": "tcp/ip & verilog",
+    "backlog_policy": "nil",
+    "title": "Summer Intern"
+  },
+  {
+    "org": "PhonePe",
+    "role_type": "Summer Internship",
+    "vacancies": "6",
+    "cgpa_cutoff": "7.9",
+    "depts": "all branches",
+    "skills": "node.js / sql / python3",
+    "arrears": "any",
+    "title": "Summer Intern"
+  },
+  {
+    "company": "ISRO IIRS",
+    "type": "Intern",
+    "openings": "4 seats",
+    "min cgpa": "6,6",
+    "branches": "cs & CCE & electronics and communication & electrical & electronics & it & MECH",
+    "skills_needed": "py, web development, azure",
+    "backlog_policy": "1 allowed",
+    "title": "Summer Intern"
+  },
+  {
+    "Company Name": "DRDO",
+    "category": "Intern",
+    "seats": "5 seats",
+    "Minimum CGPA": ">=7.2",
+    "eligible branches": "ECE; EEE; c c e",
+    "Required Skills": "sklearn; c++; postgresql",
+    "backlogs allowed": "nil",
+    "title": "Summer Intern"
+  },
+  {
+    "org": "Siemens",
+    "role_type": "internship",
+    "vacancies": "5 seats",
+    "cgpa_cutoff": ">=8.1",
+    "depts": "ECE & electrical & electronics & computer & communication",
+    "skills": "mqtt / vhdl",
+    "arrears": "up to 1",
+    "title": "Summer Intern"
+  },
+  {
+    "company": "Prof Rao",
+    "type": "guide project",
+    "openings": "03",
+    "min cgpa": ">=7.6",
+    "branches": "CSE; CCE; electronics & communication; eee; IT; mech",
+    "skills_needed": "scikit-learn, mysql",
+    "backlog_policy": "no restriction",
+    "aka": [
+      "Rao"
+    ],
+    "title": "IoT Smart Agriculture"
+  },
+  {
+    "Company Name": "Prof Menon",
+    "category": "Capstone Project",
+    "seats": "3",
+    "Minimum CGPA": "7.8",
+    "eligible branches": "CCE; ece; cse; IT",
+    "Required Skills": "c++, azure",
+    "backlogs allowed": "no restriction",
+    "aka": [
+      "Menon"
+    ],
+    "title": "FPGA Image Processing"
+  },
+  {
+    "org": "Prof Iyer",
+    "role_type": "guide project",
+    "vacancies": "3",
+    "cgpa_cutoff": "8,0",
+    "depts": "all branches",
+    "skills": "tcp/ip; esp32",
+    "arrears": "no restriction",
+    "aka": [
+      "Iyer"
+    ],
+    "title": "Federated Learning for Health"
+  },
+  {
+    "company": "Prof Nair",
+    "type": "guide project",
+    "openings": "4",
+    "min cgpa": ">=7.4",
+    "branches": "all branches",
+    "skills_needed": "mysql & dsp",
+    "backlog_policy": "any",
+    "aka": [
+      "Nair"
+    ],
+    "title": "5G Network Slicing"
+  },
+  {
+    "company": "Prof Das",
+    "type": "project",
+    "openings": "3 seats",
+    "min cgpa": ">=6.5",
+    "branches": "c c e & ECE & CSE & IT",
+    "skills_needed": "cpp & dsa",
+    "backlog_policy": "any",
+    "aka": [
+      "Das"
+    ],
+    "title": "LLM Powered Campus Assistant"
+  },
+  {
+    "company": "Prof Kapoor",
+    "type": "project",
+    "openings": "5 seats",
+    "min cgpa": ">=6.7",
+    "branches": "all branches",
+    "skills_needed": "algorithms; core java",
+    "backlog_policy": "no restriction",
+    "aka": [
+      "Kapoor"
+    ],
+    "title": "Drone Swarm Routing"
+  },
+  {
+    "company": "Prof Singh",
+    "type": "Capstone Project",
+    "openings": "4 seats",
+    "min cgpa": ">=7.3",
+    "branches": "cce/ECE/CSE/it",
+    "skills_needed": "cpp & esp32",
+    "backlog_policy": "no restriction",
+    "aka": [
+      "Singh"
+    ],
+    "title": "Smart Grid Analytics"
+  },
+  {
+    "Company Name": "Prof Bose",
+    "category": "Capstone Project",
+    "seats": "04",
+    "Minimum CGPA": ">=6.8",
+    "eligible branches": "CCE; ECE; computer science & engg; i.t.",
+    "Required Skills": "cpp, java",
+    "backlogs allowed": "no restriction",
+    "aka": [
+      "Bose"
+    ],
+    "title": "Edge AI on ESP32"
+  },
+  {
+    "org": "Prof Pillai",
+    "role_type": "project",
+    "vacancies": "04",
+    "cgpa_cutoff": "7,0",
+    "depts": "computer and communication/ECE/computer science & engg/IT",
+    "skills": "signal processing & cisco",
+    "arrears": "any",
+    "aka": [
+      "Pillai"
+    ],
+    "title": "Blockchain Certificates"
+  },
+  {
+    "org": "Prof Reddy",
+    "role_type": "guide project",
+    "vacancies": "4",
+    "cgpa_cutoff": "7.2+",
+    "depts": "CCE; ECE; cse; it",
+    "skills": "postgresql & python3",
+    "arrears": "no restriction",
+    "aka": [
+      "Reddy"
+    ],
+    "title": "Speech Recognition for Indic Languages"
+  }
+]

@@ -1,0 +1,68 @@
+[
+  {
+    "students": 100,
+    "openings": 12,
+    "edges": 600,
+    "Greedy": 0.04,
+    "FordFulkerson": 0.951,
+    "EdmondsKarp": 2.097,
+    "Dinic": 0.507,
+    "MinCostMaxFlow": 6.681,
+    "GaleShapley": 0.136
+  },
+  {
+    "students": 200,
+    "openings": 25,
+    "edges": 1200,
+    "Greedy": 0.061,
+    "FordFulkerson": 2.655,
+    "EdmondsKarp": 7.918,
+    "Dinic": 0.907,
+    "MinCostMaxFlow": 26.842,
+    "GaleShapley": 0.284
+  },
+  {
+    "students": 400,
+    "openings": 50,
+    "edges": 2400,
+    "Greedy": 0.134,
+    "FordFulkerson": 8.711,
+    "EdmondsKarp": 32.446,
+    "Dinic": 1.806,
+    "MinCostMaxFlow": 113.624,
+    "GaleShapley": 0.599
+  },
+  {
+    "students": 800,
+    "openings": 100,
+    "edges": 4800,
+    "Greedy": 0.28,
+    "FordFulkerson": 30.692,
+    "EdmondsKarp": 126.716,
+    "Dinic": 3.955,
+    "MinCostMaxFlow": 437.344,
+    "GaleShapley": 2.016
+  },
+  {
+    "students": 1600,
+    "openings": 200,
+    "edges": 9600,
+    "Greedy": 0.937,
+    "FordFulkerson": 174.295,
+    "EdmondsKarp": 503.194,
+    "Dinic": 8.367,
+    "MinCostMaxFlow": 2714.195,
+    "GaleShapley": 3.201
+  },
+  {
+    "students": 3200,
+    "openings": 400,
+    "edges": 19200,
+    "Greedy": 1.405,
+    "FordFulkerson": 620.045,
+    "EdmondsKarp": 2634.493,
+    "Dinic": 20.333,
+    "MinCostMaxFlow": 13377.037,
+    "GaleShapley": 11.343
+  }
+]
