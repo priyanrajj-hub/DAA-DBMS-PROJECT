@@ -607,4 +607,50 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ confirm }),
     }),
+
+  // Phase 4: Skill Gaps & Weekly Learning Roadmap
+  getSkillGaps: (role: string) =>
+    request<{
+      target_role: string;
+      sample_size: number;
+      remotive_count: number;
+      india_jobs_count: number;
+      india_source_status: string;
+      esco_related_terms: string[];
+      have: string[];
+      gaps: {
+        skill: string; demand_count: number; demand_pct: number; sample_size: number;
+        in_onet_core: boolean;
+        resource: { title: string; provider: string; url: string; is_free: boolean; link_verified_at: string };
+      }[];
+      attributions: { name: string; license: string; text: string; url: string }[];
+    }>(`/api/career/gaps?role=${encodeURIComponent(role)}`),
+
+  createRoadmap: (targetRole: string, weeks = 6) =>
+    request<{ roadmap: Record<string, unknown> }>("/api/career/roadmap", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target_role: targetRole, weeks }),
+    }),
+
+  listRoadmaps: () =>
+    request<{
+      roadmaps: {
+        id: string; target_role: string; sample_size: number; progress_pct: number; created_at: string;
+        tasks: {
+          id: string; week_no: number; skill: string; title: string; resource_url: string;
+          resource_provider: string; is_free: boolean; status: "todo" | "in_progress" | "done";
+        }[];
+      }[];
+    }>("/api/career/roadmap"),
+
+  updateRoadmapTask: (taskId: string, status: "todo" | "in_progress" | "done") =>
+    request<{ task: Record<string, unknown> }>(`/api/career/roadmap/tasks/${encodeURIComponent(taskId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    }),
+
+  deleteRoadmap: (roadmapId: string) =>
+    request<{ status: string }>(`/api/career/roadmap/${encodeURIComponent(roadmapId)}`, { method: "DELETE" }),
 };

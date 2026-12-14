@@ -7,6 +7,7 @@ import { isSafeHttpsUrl } from "../lib/supabase";
 import { Badge, Card, EmptyState, ErrorState } from "../components/UiPrimitives";
 import { AuthPanel } from "./AuthPanel";
 import { HrConnect } from "./HrConnect";
+import { SkillRoadmapPage } from "./SkillRoadmapPage";
 import { StudentProfilePage } from "./StudentProfilePage";
 
 type AnalyzeResult = Awaited<ReturnType<typeof api.analyzeResume>>;
@@ -21,7 +22,7 @@ const PART_LABELS: Record<string, string> = {
 
 export function CareerPage() {
   const { session, profile, supabaseReady, serverFlags } = useAuth();
-  const [tab, setTab] = useState<"ats" | "profile" | "hr">("ats");
+  const [tab, setTab] = useState<"ats" | "roadmap" | "profile" | "hr">("ats");
   const [role, setRole] = useState("software developer");
   const [jd, setJd] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -92,6 +93,7 @@ export function CareerPage() {
           <div role="tablist" aria-label="Career Hub sections" className="inline-flex flex-wrap rounded-lg border border-zinc-200 bg-zinc-100/80 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-900">
             {([
               ["ats", "Resume ATS"],
+              ["roadmap", "Skill Gap & Roadmap"],
               ["profile", "Profile & Resumes"],
               ["hr", "HR Connect"],
             ] as const).map(([id, label]) => (
@@ -113,6 +115,7 @@ export function CareerPage() {
           </div>
 
           {tab === "profile" && <StudentProfilePage />}
+          {tab === "roadmap" && <SkillRoadmapPage />}
           {tab === "hr" && <HrConnect />}
           {tab === "ats" && (
             <>
