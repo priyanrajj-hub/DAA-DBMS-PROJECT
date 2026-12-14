@@ -95,6 +95,15 @@ export function Layout({
   const [mobileOpen, setMobileOpen] = useState(false);
   const sections: ("Workspace" | "Directory" | "Administration")[] = ["Workspace", "Directory", "Administration"];
 
+  React.useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
+
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between">
       <div>
@@ -193,6 +202,12 @@ export function Layout({
 
   return (
     <div className="flex min-h-screen bg-[#fafafa] text-zinc-950 dark:bg-[#09090b] dark:text-zinc-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-zinc-900 focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white dark:focus:bg-zinc-100 dark:focus:text-zinc-900"
+      >
+        Skip to main content
+      </a>
       <aside className="hidden w-56 shrink-0 border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#0c0c0e] lg:block no-print">
         <div className="sticky top-0 h-screen overflow-y-auto">{sidebarContent}</div>
       </aside>
@@ -309,7 +324,7 @@ export function Layout({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">{children}</main>
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 focus:outline-none">{children}</main>
       </div>
     </div>
   );

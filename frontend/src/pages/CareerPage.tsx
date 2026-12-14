@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, ExternalLink, FileUp, Sparkles, TrendingUp, XCircle } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
 import { isSafeHttpsUrl } from "../lib/supabase";
-import { Badge, Card, EmptyState, ErrorState } from "../components/UiPrimitives";
+import { Badge, Card, EmptyState, ErrorState, LoadingState } from "../components/UiPrimitives";
 import { AuthPanel } from "./AuthPanel";
-import { HrConnect } from "./HrConnect";
-import { JobsAndHrPage } from "./JobsAndHrPage";
-import { PortfolioReviewPage } from "./PortfolioReviewPage";
-import { SkillRoadmapPage } from "./SkillRoadmapPage";
-import { StudentProfilePage } from "./StudentProfilePage";
+
+const HrConnect = lazy(() => import("./HrConnect").then((m) => ({ default: m.HrConnect })));
+const JobsAndHrPage = lazy(() => import("./JobsAndHrPage").then((m) => ({ default: m.JobsAndHrPage })));
+const PortfolioReviewPage = lazy(() => import("./PortfolioReviewPage").then((m) => ({ default: m.PortfolioReviewPage })));
+const SkillRoadmapPage = lazy(() => import("./SkillRoadmapPage").then((m) => ({ default: m.SkillRoadmapPage })));
+const StudentProfilePage = lazy(() => import("./StudentProfilePage").then((m) => ({ default: m.StudentProfilePage })));
 
 type AnalyzeResult = Awaited<ReturnType<typeof api.analyzeResume>>;
 type HistoryRow = Awaited<ReturnType<typeof api.getAtsHistory>>["history"][number];
@@ -118,11 +119,13 @@ export function CareerPage() {
             ))}
           </div>
 
+          <Suspense fallback={<LoadingState label="Loading section…" />}>
           {tab === "profile" && <StudentProfilePage />}
           {tab === "roadmap" && <SkillRoadmapPage />}
           {tab === "portfolio" && <PortfolioReviewPage />}
           {tab === "jobs" && <JobsAndHrPage />}
           {tab === "hr" && <HrConnect />}
+          </Suspense>
           {tab === "ats" && (
             <>
               <Card className="p-4 sm:p-5 space-y-4">

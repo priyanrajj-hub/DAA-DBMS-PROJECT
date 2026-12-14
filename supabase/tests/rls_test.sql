@@ -188,7 +188,22 @@ begin
     end;
   end if;
 
-  raise notice 'ALL PHASE 1-6 RLS & RBAC ASSERTIONS PASSED';
+  -- Phase 7 RLS checks (if migration 0007 applied)
+  if exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'blocked_users') then
+    perform set_config('request.jwt.claim.sub', v_student_a::text, true);
+    perform set_config('request.jwt.claims', json_build_object('sub', v_student_a::text, 'role', 'authenticated')::text, true);
+    insert into public.blocked_users (blocker_id, blocked_id) values (v_student_a, v_hr_verified);
+
+    v_blocked := false;
+    begin
+      insert into public.messages (sender, recipient, body) values (v_student_a, v_hr_verified, 'Should fail');
+    exception when insufficient_privilege or check_violation then
+      v_blocked := true;
+    end;
+    assert v_blocked, 'RLS FAIL: Blocked pair was allowed to send message';
+  end if;
+
+  raise notice 'ALL PHASE 1-7 RLS & RBAC ASSERTIONS PASSED';
 end $$;
 
 rollback;
