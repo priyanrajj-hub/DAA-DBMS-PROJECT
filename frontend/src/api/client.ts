@@ -31,6 +31,12 @@ import type {
 
 const ADMIN_TOKEN_KEY = "allociq_admin_token";
 
+let supabaseTokenGetter: (() => string | null) | null = null;
+
+export function setSupabaseTokenGetter(getter: (() => string | null) | null): void {
+  supabaseTokenGetter = getter;
+}
+
 export function setStoredAdminToken(token: string | null): void {
   try {
     if (token) {
@@ -53,9 +59,13 @@ export function getStoredAdminToken(): string | null {
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const token = getStoredAdminToken();
+  const supaToken = supabaseTokenGetter ? supabaseTokenGetter() : null;
   const headers = new Headers(init?.headers || {});
   if (token) {
     headers.set("X-Admin-Token", token);
+  }
+  if (supaToken && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${supaToken}`);
   }
   const res = await fetch(url, { ...init, headers });
   if (!res.ok) {
@@ -410,4 +420,71 @@ export const api = {
   getAuditLog: () => request<AuditLogResponse>("/api/security/audit-log"),
 
   getReadiness: () => request<ReadinessResponse>("/api/security/readiness"),
+
+  requestHrVerification: (companyName: string) =>
+    request<{ status: string; profile: Record<string, unknown> }>("/api/career/request-hr", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ company_name: companyName }),
+    }),
+
+  analyzeResume: (role: string, file: File, includeAi = false) => {
+    const fd = new FormData();
+    fd.append("role", role);
+    fd.append("include_ai", includeAi ? "true" : "false");
+    fd.append("resume", file);
+    return request<{
+      score: number;
+      is_estimate: boolean;
+      jobs_analyzed: number;
+      attribution: { source: string; url: string };
+      checks: { label: string; passed: boolean; fix: string }[];
+      have: string[];
+      gaps: { skill: string; percent: number }[];
+      jobs: { title: string; company: string; url: string }[];
+      review: string | null;
+      ai_note: string | null;
+    }>("/api/career/analyze", { method: "POST", body: fd });
+  },
+
+  adminListUsers: (role = "", hrStatus = "") =>
+    request<{
+      users: {
+        id: string;
+        role: "student" | "hr" | "admin";
+        hr_status: "none" | "pending" | "verified" | "rejected";
+        full_name: string;
+        company_name: string;
+        headline: string;
+        created_at: string;
+      }[];
+    }>(`/api/admin/users?role=${encodeURIComponent(role)}&hr_status=${encodeURIComponent(hrStatus)}`),
+
+  adminSetUserRole: (
+    userId: string,
+    role: "student" | "hr" | "admin",
+    hrStatus?: "none" | "pending" | "verified" | "rejected"
+  ) =>
+    request<{ status: string; profile: Record<string, unknown> }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/role`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role, hr_status: hrStatus ?? null }),
+      }
+    ),
+
+  adminGetCareerAuditLog: () =>
+    request<{
+      logs: {
+        id: number;
+        actor_id: string | null;
+        actor_role: string;
+        action: string;
+        entity_type: string;
+        entity_id: string | null;
+        detail: Record<string, unknown>;
+        created_at: string;
+      }[];
+    }>("/api/admin/audit-log"),
 };

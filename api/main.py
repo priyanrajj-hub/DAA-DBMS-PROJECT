@@ -1,13 +1,35 @@
 """AllocIQ FastAPI application entry point with auto-seeding lifespan and SPA serving."""
 from contextlib import asynccontextmanager
 
+import os
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from api.routes import ai, dashboard, data_studio, entities, institution, matching, overrides, security, sql_console
-from core.config import DB_PATH, FRONTEND_DIST_DIR
+from api.routes import (
+    admin,
+    ai,
+    auth,
+    career,
+    dashboard,
+    data_studio,
+    entities,
+    institution,
+    matching,
+    overrides,
+    security,
+    sql_console,
+)
+from core.config import (
+    DB_PATH,
+    FRONTEND_DIST_DIR,
+    get_allowed_origins,
+    get_auth_mode,
+    get_supabase_anon_key,
+    get_supabase_url,
+)
 from db.database import ensure_seeded
 
 
@@ -36,16 +58,18 @@ async def ensure_db_ready(request: Request, call_next):
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    if request.url.path.startswith("/api/security") or request.url.path.startswith("/api/ai"):
+    if request.url.path.startswith(
+        ("/api/security", "/api/ai", "/api/career", "/api/admin", "/api/export")
+    ):
         response.headers.setdefault("Cache-Control", "no-store")
     return response
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
+    allow_origins=get_allowed_origins(),
+    allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "X-Admin-Token"],
+    allow_headers=["Content-Type", "Authorization", "X-Admin-Token"],
 )
 
 app.include_router(dashboard.router)
@@ -55,14 +79,23 @@ app.include_router(entities.router)
 app.include_router(sql_console.router)
 app.include_router(overrides.router)
 app.include_router(ai.router)
+app.include_router(auth.router)
+app.include_router(admin.router)
+app.include_router(career.router)
 app.include_router(institution.router)
 app.include_router(security.router)
 
 
 @app.get("/api/health")
 def health_check():
-    """Health check endpoint for Docker / Render / Railway."""
-    return {"status": "ok", "service": "AllocIQ"}
+    """Health check endpoint with public non-secret auth/feature flags."""
+    return {
+        "status": "ok",
+        "service": "AllocIQ",
+        "auth_mode": get_auth_mode(),
+        "supabase_configured": bool(get_supabase_url() and get_supabase_anon_key()),
+        "ai_configured": bool(os.environ.get("GEMINI_API_KEY", "").strip()),
+    }
 
 
 # Serve compiled React SPA when frontend/dist exists (single-command production mode).

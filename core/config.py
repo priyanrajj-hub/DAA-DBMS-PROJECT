@@ -22,6 +22,49 @@ FRONTEND_DIST_DIR = ROOT_DIR / "frontend" / "dist"
 
 IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
 
+
+def get_supabase_url() -> str:
+    return os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+
+
+def get_supabase_anon_key() -> str:
+    return os.environ.get("SUPABASE_ANON_KEY", "").strip()
+
+
+def get_supabase_service_role_key() -> str:
+    return os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+
+
+def get_auth_mode() -> str:
+    """Resolve effective auth mode.
+
+    On Vercel deployments, Supabase JWT auth is ALWAYS enforced (fail-closed)
+    even if AUTH_MODE=local_demo is mistakenly configured.
+    """
+    if bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")):
+        return "supabase"
+    explicit = os.environ.get("AUTH_MODE", "").strip().lower()
+    if explicit == "supabase":
+        return "supabase"
+    if explicit == "local_demo":
+        return "local_demo"
+    return "supabase" if get_supabase_url() else "local_demo"
+
+
+def get_allowed_origins() -> list[str]:
+    """Return explicit CORS origins (never wildcard '*' when auth headers/cookies are used)."""
+    raw = os.environ.get("ALLOWED_ORIGINS", "").strip()
+    if raw:
+        return [o.strip().rstrip("/") for o in raw.split(",") if o.strip() and o.strip() != "*"]
+    return [
+        "https://allociq.vercel.app",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+    ]
+
+
 # AI / RAG Vector DB defaults (keys always read from env at runtime, never committed).
 RAG_EMBED_DIM = 256
 GEMINI_CHAT_MODEL = os.environ.get("ALLOC_GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite")

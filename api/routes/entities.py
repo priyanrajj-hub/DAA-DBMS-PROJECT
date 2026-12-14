@@ -3,9 +3,10 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from api.schemas import CreateOpeningRequest, UpdateCapacityRequest
 from core.algorithms.evaluator import ALGORITHMS
+from core.auth import authorize_core_endpoint
 from core.config import KINDS
 from core.org_metadata import get_org_meta
-from core.security import record_audit, require_admin_if_locked
+from core.security import record_audit
 from db.database import ensure_operational_schema, get_connection, run_all_algorithms_and_persist
 
 router = APIRouter(prefix="/api", tags=["entities"])
@@ -313,7 +314,7 @@ def create_opening(payload: CreateOpeningRequest, request: Request):
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
-        actor = require_admin_if_locked(request, conn)
+        actor = authorize_core_endpoint(request, conn, allowed_roles=("admin",))
         org_clean = payload.org_name.strip()
         existing = conn.execute(
             "SELECT opening_id FROM opening WHERE LOWER(org_name) = LOWER(?) AND kind = ?",
@@ -399,7 +400,7 @@ def update_opening_capacity(opening_id: int, payload: UpdateCapacityRequest, req
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
-        actor = require_admin_if_locked(request, conn)
+        actor = authorize_core_endpoint(request, conn, allowed_roles=("admin",))
         op = conn.execute("SELECT * FROM opening WHERE opening_id = ?", (opening_id,)).fetchone()
         if not op:
             raise HTTPException(status_code=404, detail=f"Opening {opening_id} not found.")

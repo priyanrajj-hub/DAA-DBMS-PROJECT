@@ -2,13 +2,15 @@
 import json
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from api.schemas import RunAlgorithmRequest
 from core.algorithms.benchmark import run_benchmark
 from core.algorithms.evaluator import ALGORITHMS, evaluate, run_algorithm
 from core.algorithms.solvers import ford_fulkerson_trace
+from core.auth import authorize_core_endpoint
 from core.config import IS_VERCEL, KINDS, RESULTS_DIR
+from core.rate_limit import enforce_rate_limit
 from db.database import get_connection, load_instance_from_db
 
 router = APIRouter(prefix="/api/matching", tags=["matching"])
@@ -151,10 +153,12 @@ def get_matching_graph(
 
 
 @router.post("/run")
-def run_matching_algorithm(payload: RunAlgorithmRequest):
+def run_matching_algorithm(payload: RunAlgorithmRequest, request: Request):
     """Execute the requested algorithm on the selected category, persist results, and return the updated graph."""
     conn = get_connection()
     try:
+        actor = authorize_core_endpoint(request, conn, allowed_roles=("admin",))
+        enforce_rate_limit(actor, "matching_run", limit=30, window_seconds=3600)
         inst = load_instance_from_db(conn, payload.kind)
         assign, runtime_ms, aug = run_algorithm(inst, payload.algorithm)
         metrics = evaluate(inst, assign)
@@ -341,8 +345,14 @@ def get_benchmark():
 
 
 @router.post("/benchmark/run")
-def rerun_benchmark():
+def rerun_benchmark(request: Request):
     """Run fresh scalability benchmark across 100..3200 students and persist results."""
+    conn = get_connection()
+    try:
+        actor = authorize_core_endpoint(request, conn, allowed_roles=("admin",))
+    finally:
+        conn.close()
+    enforce_rate_limit(actor, "benchmark_run", limit=5, window_seconds=3600)
     try:
         data = run_benchmark(save_results=not IS_VERCEL)
         return {"cached": False, "series": data}

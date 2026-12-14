@@ -3,7 +3,10 @@ import { api } from "./api/client";
 import { CollegeModal } from "./components/CollegeModal";
 import { Layout, type PageId } from "./components/Layout";
 import { ToastProvider } from "./components/Toast";
+import { AuthProvider, useAuth } from "./contexts/AuthContext";
+import { AdminRolesPage } from "./pages/AdminRolesPage";
 import { AiIntelligencePage } from "./pages/AiIntelligencePage";
+import { CareerPage } from "./pages/CareerPage";
 import { ComparePage } from "./pages/ComparePage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DataStudioPage } from "./pages/DataStudioPage";
@@ -16,7 +19,8 @@ import { SqlConsolePage } from "./pages/SqlConsolePage";
 import { StudentViewPage } from "./pages/StudentViewPage";
 import type { AlgorithmName, CategoryKind, InstitutionResponse, SecurityStatus } from "./types/api";
 
-export function App() {
+function AppShell() {
+  const { profile } = useAuth();
   const [page, setPage] = useState<PageId>("dashboard");
   const [category, setCategory] = useState<CategoryKind>("PLACEMENT");
   const [algorithm, setAlgorithm] = useState<AlgorithmName>("MinCostMaxFlow");
@@ -71,6 +75,8 @@ export function App() {
         institution={institutionData?.institution}
         onOpenCollegeModal={() => setCollegeModalOpen(true)}
         securityStatus={securityStatus}
+        userRole={profile?.role ?? null}
+        onOpenAuth={() => setPage("career")}
       >
         <div key={`${page}-${dataVersion}`}>
           {page === "dashboard" && (
@@ -99,6 +105,7 @@ export function App() {
               onAlgorithmChange={setAlgorithm}
             />
           )}
+          {page === "career" && <CareerPage />}
           {page === "compare" && <ComparePage category={category} />}
           {page === "data-studio" && (
             <DataStudioPage onDataReloaded={() => setDataVersion((v) => v + 1)} />
@@ -147,6 +154,7 @@ export function App() {
           {page === "security" && (
             <SecurityAuditPage onSecurityChanged={setSecurityStatus} />
           )}
+          {page === "admin-roles" && <AdminRolesPage />}
           {page === "export" && (
             <ExportPage algorithm={algorithm} onAlgorithmChange={setAlgorithm} />
           )}
@@ -163,6 +171,14 @@ export function App() {
         onOpenDataStudio={() => setPage("data-studio")}
       />
     </ToastProvider>
+  );
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <AppShell />
+    </AuthProvider>
   );
 }
 
