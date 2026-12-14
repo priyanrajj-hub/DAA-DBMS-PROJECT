@@ -428,24 +428,43 @@ export const api = {
       body: JSON.stringify({ company_name: companyName }),
     }),
 
-  analyzeResume: (role: string, file: File, includeAi = false) => {
+  analyzeResume: (role: string, file: File, includeAi = false, jobDescription = "") => {
     const fd = new FormData();
     fd.append("role", role);
     fd.append("include_ai", includeAi ? "true" : "false");
+    if (jobDescription.trim()) fd.append("job_description", jobDescription.trim());
     fd.append("resume", file);
     return request<{
       score: number;
       is_estimate: boolean;
+      disclaimer?: string;
+      estimated_without_jd?: boolean;
       jobs_analyzed: number;
       attribution: { source: string; url: string };
-      checks: { label: string; passed: boolean; fix: string }[];
+      file_meta?: { file_name: string; ext: string; size_bytes: number; page_count: number; truncated: boolean };
+      breakdown?: Record<string, { score: number | null; weight: number; evidence: string[] }>;
+      checks: { label: string; passed: boolean; fix: string; evidence?: string }[];
       have: string[];
-      gaps: { skill: string; percent: number }[];
+      gaps: { skill: string; percent: number; count?: number; sample_size?: number }[];
+      jd_match?: { matched_skills: string[]; missing_skills: string[]; matched_terms: string[]; missing_terms: string[]; jd_skill_count: number } | null;
+      bullet_rewrites?: { original: string; issue: string; rewrite: string; source: string; note: string }[];
       jobs: { title: string; company: string; url: string }[];
       review: string | null;
       ai_note: string | null;
+      analysis_id?: string | null;
+      saved_to_history?: boolean;
     }>("/api/career/analyze", { method: "POST", body: fd });
   },
+
+  getAtsHistory: () =>
+    request<{
+      history: {
+        id: string; file_name: string; target_role: string; jd_provided: boolean;
+        total_score: number; format_score: number; keywords_score: number;
+        impact_score: number; role_match_score: number | null; jobs_analyzed: number;
+        ai_used: boolean; created_at: string;
+      }[];
+    }>("/api/career/ats/history"),
 
   adminListUsers: (role = "", hrStatus = "") =>
     request<{
