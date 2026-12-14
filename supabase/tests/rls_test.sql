@@ -203,7 +203,75 @@ begin
     assert v_blocked, 'RLS FAIL: Blocked pair was allowed to send message';
   end if;
 
-  raise notice 'ALL PHASE 1-7 RLS & RBAC ASSERTIONS PASSED';
+  -- Phase 9 RLS checks (if migration 0008 applied): opt-in HR resume read strictly per application
+  if exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'can_hr_read_resume')
+     and exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'applications') then
+    declare
+      v_resume_id uuid;
+      v_job_id uuid;
+      v_hr_other uuid := '66666666-6666-4666-8666-666666666666';
+    begin
+      reset role;
+      insert into auth.users (id, email, aud, role, raw_user_meta_data)
+        values (v_hr_other, 'hr_other@test.local', 'authenticated', 'authenticated', '{"full_name":"Other HR"}')
+        on conflict (id) do nothing;
+      perform set_config('app.allow_role_change', 'true', true);
+      insert into public.profiles (id, role, hr_status, full_name, company_name)
+        values (v_hr_other, 'hr', 'verified', 'Other HR', 'Other Corp')
+        on conflict (id) do update set role = 'hr', hr_status = 'verified';
+      perform set_config('app.allow_role_change', '', true);
+
+      set local role authenticated;
+      perform set_config('request.jwt.claim.sub', v_student_a::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', v_student_a::text, 'role', 'authenticated')::text, true);
+      insert into public.resumes (user_id, version, storage_path, file_name, mime_type, size_bytes, sha256, is_active)
+        values (v_student_a, 2, v_student_a::text || '/optin.pdf', 'optin.pdf', 'application/pdf', 2048, repeat('b', 64), false)
+        returning id into v_resume_id;
+
+      perform set_config('request.jwt.claim.sub', v_hr_verified::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', v_hr_verified::text, 'role', 'authenticated')::text, true);
+      insert into public.job_postings (hr_user_id, company_name, title, description, required_skills, status)
+        values (v_hr_verified, 'Acme Corp', 'Data Intern', 'Opt-in resume check posting.', array['sql'], 'open')
+        returning id into v_job_id;
+
+      perform set_config('request.jwt.claim.sub', v_student_a::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', v_student_a::text, 'role', 'authenticated')::text, true);
+      insert into public.applications (job_id, student_id, resume_id, status, match_score)
+        values (v_job_id, v_student_a, v_resume_id, 'applied', 75);
+
+      -- Owning verified HR CAN read opted-in resume
+      perform set_config('request.jwt.claim.sub', v_hr_verified::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', v_hr_verified::text, 'role', 'authenticated')::text, true);
+      assert public.can_hr_read_resume(v_resume_id) = true, 'RLS FAIL: Owning HR denied opted-in resume';
+      select count(*) into v_count from public.resumes where id = v_resume_id;
+      assert v_count = 1, 'RLS FAIL: Owning HR could not select opted-in resume row';
+
+      -- Unrelated verified HR CANNOT read it
+      perform set_config('request.jwt.claim.sub', v_hr_other::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', v_hr_other::text, 'role', 'authenticated')::text, true);
+      assert public.can_hr_read_resume(v_resume_id) = false, 'RLS FAIL: Unrelated HR allowed opted-in resume';
+      select count(*) into v_count from public.resumes where id = v_resume_id;
+      assert v_count = 0, 'RLS FAIL: Unrelated HR selected opted-in resume row';
+
+      -- Student B CANNOT read it
+      perform set_config('request.jwt.claim.sub', v_student_b::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', v_student_b::text, 'role', 'authenticated')::text, true);
+      assert public.can_hr_read_resume(v_resume_id) = false, 'RLS FAIL: Student B allowed Student A resume';
+      select count(*) into v_count from public.resumes where id = v_resume_id;
+      assert v_count = 0, 'RLS FAIL: Student B selected Student A resume row';
+
+      -- After Student A withdraws application, owning HR loses access
+      perform set_config('request.jwt.claim.sub', v_student_a::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', v_student_a::text, 'role', 'authenticated')::text, true);
+      update public.applications set status = 'withdrawn' where job_id = v_job_id and student_id = v_student_a;
+
+      perform set_config('request.jwt.claim.sub', v_hr_verified::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', v_hr_verified::text, 'role', 'authenticated')::text, true);
+      assert public.can_hr_read_resume(v_resume_id) = false, 'RLS FAIL: Owning HR retained access after withdrawal';
+    end;
+  end if;
+
+  raise notice 'ALL PHASE 1-9 RLS & RBAC ASSERTIONS PASSED';
 end $$;
 
 rollback;

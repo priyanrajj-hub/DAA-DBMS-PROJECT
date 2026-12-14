@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, FolderGit2, Globe, Sparkles, XCircle } from "lucide-react";
+import { CheckCircle2, FolderGit2, Globe, Sparkles, Trash2, XCircle } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
 import { Badge, Card, EmptyState, ErrorState } from "../components/UiPrimitives";
@@ -76,6 +76,11 @@ export function PortfolioReviewPage() {
           </p>
           <div className="flex flex-wrap gap-2">
             <input className={inputCls} placeholder="https://github.com/owner/repo" value={ghUrl} onChange={(e) => setGhUrl(e.target.value)} aria-label="GitHub repository URL" />
+            {profile?.github_url && (
+              <button type="button" onClick={() => setGhUrl(profile.github_url)} className="rounded-lg border border-zinc-300 px-2.5 py-1.5 text-[11px] hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
+                Use mine
+              </button>
+            )}
             <button
               type="button"
               disabled={busy !== "" || !ghUrl.trim()}
@@ -97,6 +102,11 @@ export function PortfolioReviewPage() {
           </p>
           <div className="flex flex-wrap gap-2">
             <input className={inputCls} placeholder="https://yourportfolio.dev" value={pfUrl} onChange={(e) => setPfUrl(e.target.value)} aria-label="Portfolio website URL" />
+            {profile?.portfolio_url && (
+              <button type="button" onClick={() => setPfUrl(profile.portfolio_url)} className="rounded-lg border border-zinc-300 px-2.5 py-1.5 text-[11px] hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
+                Use mine
+              </button>
+            )}
             <button
               type="button"
               disabled={busy !== "" || !pfUrl.trim()}
@@ -190,9 +200,19 @@ export function PortfolioReviewPage() {
                   <Badge tone="slate">{h.review_type}</Badge>
                   <span className="ml-2 font-mono truncate">{h.target_url}</span>
                 </div>
-                <span className="font-semibold tabular-nums shrink-0">
-                  {h.score === null ? "N/A" : `${h.score}/100`}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-semibold tabular-nums">
+                    {h.score === null ? "N/A" : `${h.score}/100`}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Delete audit"
+                    onClick={() => void api.deletePortfolioReview(h.id).then(loadHistory)}
+                    className="rounded border border-rose-200 p-1 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

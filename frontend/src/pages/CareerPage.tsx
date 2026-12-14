@@ -1,8 +1,9 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, Suspense, lazy } from "react";
 import { AlertTriangle, CheckCircle2, ExternalLink, FileUp, Sparkles, TrendingUp, XCircle } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
+import { useToast } from "../components/Toast";
 import { isSafeHttpsUrl } from "../lib/supabase";
 import { Badge, Card, EmptyState, ErrorState, LoadingState } from "../components/UiPrimitives";
 import { AuthPanel } from "./AuthPanel";
@@ -15,6 +16,19 @@ const StudentProfilePage = lazy(() => import("./StudentProfilePage").then((m) =>
 
 type AnalyzeResult = Awaited<ReturnType<typeof api.analyzeResume>>;
 type HistoryRow = Awaited<ReturnType<typeof api.getAtsHistory>>["history"][number];
+type SavedResume = Awaited<ReturnType<typeof api.getFullProfile>>["resumes"][number];
+type PublicJobsData = Awaited<ReturnType<typeof api.getPublicRemoteJobs>>;
+
+const CAREER_TABS = [
+  ["ats", "Resume ATS"],
+  ["roadmap", "Skill Gap & Roadmap"],
+  ["portfolio", "Portfolio Audit"],
+  ["jobs", "Jobs & HR"],
+  ["profile", "Profile & Resumes"],
+  ["hr", "HR Connect"],
+] as const;
+
+type CareerTabId = (typeof CAREER_TABS)[number][0];
 
 const PART_LABELS: Record<string, string> = {
   format: "Format",
@@ -25,13 +39,19 @@ const PART_LABELS: Record<string, string> = {
 
 export function CareerPage() {
   const { session, profile, supabaseReady, serverFlags } = useAuth();
-  const [tab, setTab] = useState<"ats" | "roadmap" | "portfolio" | "jobs" | "profile" | "hr">("ats");
+  const { pushToast } = useToast();
+  const [tab, setTab] = useState<CareerTabId>("ats");
   const [role, setRole] = useState("software developer");
   const [jd, setJd] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [savedResumes, setSavedResumes] = useState<SavedResume[]>([]);
+  const [selectedResumeId, setSelectedResumeId] = useState("");
   const [includeAi, setIncludeAi] = useState(false);
+  const [syncingSkills, setSyncingSkills] = useState(false);
   const [result, setResult] = useState<AnalyzeResult | null>(null);
   const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [publicJobs, setPublicJobs] = useState<PublicJobsData | null>(null);
+  const [publicJobsError, setPublicJobsError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,20 +68,54 @@ export function CareerPage() {
     }
   }, [session]);
 
+  const loadSavedResumes = useCallback(async () => {
+    if (!session) {
+      setSavedResumes([]);
+      return;
+    }
+    try {
+      const res = await api.getFullProfile();
+      setSavedResumes(res.resumes);
+    } catch {
+      setSavedResumes([]);
+    }
+  }, [session]);
+
   useEffect(() => {
-    if (session && tab === "ats") void loadHistory();
-  }, [session, tab, loadHistory]);
+    if (session && tab === "ats") {
+      void loadHistory();
+      void loadSavedResumes();
+    }
+  }, [session, tab, loadHistory, loadSavedResumes]);
+
+  useEffect(() => {
+    if (session) return;
+    let active = true;
+    api.getPublicRemoteJobs("software developer")
+      .then((data) => {
+        if (active) {
+          setPublicJobs(data);
+          setPublicJobsError(false);
+        }
+      })
+      .catch(() => {
+        if (active) setPublicJobsError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [session]);
 
   async function analyze() {
-    if (!file) {
-      setError("Choose a text-based PDF, DOCX, or .txt resume first.");
+    if (!file && !selectedResumeId) {
+      setError("Choose a text-based PDF, DOCX, or .txt resume — or select a saved resume version.");
       return;
     }
     setBusy(true);
     setError(null);
     setResult(null);
     try {
-      const data = await api.analyzeResume(role, file, includeAi, jd);
+      const data = await api.analyzeResume(role, file, includeAi, jd, file ? "" : selectedResumeId);
       setResult(data);
       if (data.saved_to_history) void loadHistory();
     } catch (e) {
@@ -69,6 +123,31 @@ export function CareerPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function syncDetectedSkills() {
+    if (!result?.have.length) return;
+    setSyncingSkills(true);
+    try {
+      const res = await api.addSkillsBulk(result.have, "resume");
+      pushToast("success", "Skills Synced", `Saved ${res.added} resume skills to your profile.`);
+    } catch (e) {
+      pushToast("error", "Sync Failed", e instanceof Error ? e.message : "Could not sync skills.");
+    } finally {
+      setSyncingSkills(false);
+    }
+  }
+
+  function handleTabKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const idx = CAREER_TABS.findIndex(([id]) => id === tab);
+    const delta = e.key === "ArrowRight" ? 1 : -1;
+    const nextIdx = (idx + delta + CAREER_TABS.length) % CAREER_TABS.length;
+    const nextId = CAREER_TABS[nextIdx][0];
+    setTab(nextId);
+    const nextBtn = e.currentTarget.querySelector<HTMLButtonElement>(`[data-tab-id="${nextId}"]`);
+    nextBtn?.focus();
   }
 
   const chartData = [...history]
@@ -87,28 +166,71 @@ export function CareerPage() {
       <AuthPanel />
 
       {!supabaseReady || !session ? (
-        <EmptyState
-          title="Sign in to analyze resumes and connect with verified HR"
-          description="Career Hub endpoints verify your Supabase JWT and apply per-user rate limits. Your uploaded resume is never stored on disk."
-        />
+        <div className="space-y-4">
+          <EmptyState
+            title="Sign in to analyze resumes and connect with verified HR"
+            description="Career Hub endpoints verify your Supabase JWT and apply per-user rate limits. Your uploaded resume is never stored on disk."
+          />
+          {!publicJobsError && publicJobs && publicJobs.jobs.length > 0 && (
+            <Card className="p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                    Public Live Remote Jobs Preview
+                  </h2>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {publicJobs.attribution.text}
+                  </p>
+                </div>
+                {isSafeHttpsUrl(publicJobs.attribution.url) && (
+                  <a
+                    href={publicJobs.attribution.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 underline hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100"
+                  >
+                    Powered by {publicJobs.attribution.name}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
+              <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+                {publicJobs.jobs.filter((j) => isSafeHttpsUrl(j.url)).map((j) => (
+                  <li key={j.url} className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+                    <a
+                      href={j.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-start justify-between gap-2 font-medium text-zinc-900 hover:underline dark:text-zinc-100"
+                    >
+                      <span>{j.title}</span>
+                      <ExternalLink className="mt-0.5 h-3 w-3 shrink-0 text-zinc-400" />
+                    </a>
+                    <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">{j.company}</p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </div>
       ) : (
         <>
-          <div role="tablist" aria-label="Career Hub sections" className="inline-flex flex-wrap rounded-lg border border-zinc-200 bg-zinc-100/80 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-900">
-            {([
-              ["ats", "Resume ATS"],
-              ["roadmap", "Skill Gap & Roadmap"],
-              ["portfolio", "Portfolio Audit"],
-              ["jobs", "Jobs & HR"],
-              ["profile", "Profile & Resumes"],
-              ["hr", "HR Connect"],
-            ] as const).map(([id, label]) => (
+          <div
+            role="tablist"
+            aria-label="Career Hub sections"
+            onKeyDown={handleTabKeyDown}
+            className="inline-flex flex-wrap rounded-lg border border-zinc-200 bg-zinc-100/80 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-900"
+          >
+            {CAREER_TABS.map(([id, label]) => (
               <button
                 key={id}
+                data-tab-id={id}
                 role="tab"
                 type="button"
                 aria-selected={tab === id}
+                tabIndex={tab === id ? 0 : -1}
                 onClick={() => setTab(id)}
-                className={`rounded-md px-3 py-1.5 font-medium transition ${
+                className={`rounded-md px-3 py-1.5 font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
                   tab === id
                     ? "bg-white text-zinc-950 shadow-2xs dark:bg-zinc-800 dark:text-white"
                     : "text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100"
@@ -157,10 +279,32 @@ export function CareerPage() {
                       type="file"
                       className="sr-only"
                       accept=".pdf,.docx,.txt"
-                      onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] ?? null;
+                        setFile(f);
+                        if (f) setSelectedResumeId("");
+                      }}
                       aria-label="Resume file"
                     />
                   </label>
+                  {savedResumes.length > 0 && (
+                    <select
+                      aria-label="Or analyze a saved resume"
+                      value={selectedResumeId}
+                      onChange={(e) => {
+                        setSelectedResumeId(e.target.value);
+                        if (e.target.value) setFile(null);
+                      }}
+                      className="rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-xs text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    >
+                      <option value="">Or pick saved resume…</option>
+                      {savedResumes.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          v{r.version}: {r.file_name}{r.is_active ? " (active)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <button
                     type="button"
                     disabled={busy}
@@ -304,9 +448,21 @@ export function CareerPage() {
                           ))}
                         </ul>
                       )}
-                      <div className="border-t border-zinc-200 pt-2.5 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-                        Detected in your resume:{" "}
-                        <span className="text-zinc-800 dark:text-zinc-200">{result.have.join(", ") || "none"}</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 pt-2.5 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+                        <span>
+                          Detected in your resume:{" "}
+                          <span className="text-zinc-800 dark:text-zinc-200">{result.have.join(", ") || "none"}</span>
+                        </span>
+                        {result.have.length > 0 && (
+                          <button
+                            type="button"
+                            disabled={syncingSkills}
+                            onClick={() => void syncDetectedSkills()}
+                            className="shrink-0 rounded-md border border-zinc-300 px-2.5 py-1 text-[11px] font-medium text-zinc-800 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                          >
+                            {syncingSkills ? "Syncing…" : "Sync skills to Profile"}
+                          </button>
+                        )}
                       </div>
                     </Card>
 

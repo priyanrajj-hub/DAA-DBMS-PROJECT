@@ -379,6 +379,30 @@ export function HrConnect() {
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge tone="slate">{iv.status}</Badge>
+                  {(iv.status === "scheduled" || iv.status === "rescheduled") && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void api.updateInterviewStatus(iv.id, "completed").then(() => {
+                          pushToast("success", "Interview Updated", "Marked as completed.");
+                          return loadMeta();
+                        }).catch((e) => pushToast("error", "Update Failed", e instanceof Error ? e.message : "Failed."))}
+                        className="rounded border border-emerald-300 px-2 py-1 text-[11px] text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/30"
+                      >
+                        Mark completed
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void api.updateInterviewStatus(iv.id, "cancelled").then(() => {
+                          pushToast("success", "Interview Cancelled", "Status updated to cancelled.");
+                          return loadMeta();
+                        }).catch((e) => pushToast("error", "Cancel Failed", e instanceof Error ? e.message : "Failed."))}
+                        className="rounded border border-rose-200 px-2 py-1 text-[11px] text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400 dark:hover:bg-rose-950/30"
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  )}
                   <button type="button" onClick={() => void downloadIcs(iv.id)} className="inline-flex items-center gap-1 rounded border border-zinc-300 px-2 py-1 text-[11px] hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
                     <Download className="h-3 w-3" /> .ics
                   </button>

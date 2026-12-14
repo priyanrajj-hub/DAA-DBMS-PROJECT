@@ -119,7 +119,7 @@ export function AuthPanel({ compact = false }: { compact?: boolean }) {
           </button>
         </div>
 
-        {!compact && profile.role === "student" && profile.hr_status === "none" && (
+        {!compact && profile.role === "student" && (profile.hr_status === "none" || profile.hr_status === "rejected") && (
           <form onSubmit={submitHrRequest} className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">
             <span className="text-xs text-zinc-500 dark:text-zinc-400">Recruiter / HR?</span>
             <input

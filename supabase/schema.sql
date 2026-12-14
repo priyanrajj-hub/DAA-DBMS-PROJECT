@@ -9,3 +9,4 @@
 \i migrations/0005_portfolio_reviews.sql
 \i migrations/0006_hr_workspace.sql
 \i migrations/0007_messaging_interviews.sql
+\i migrations/0008_enhancements.sql

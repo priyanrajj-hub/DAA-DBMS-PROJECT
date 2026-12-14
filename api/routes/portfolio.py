@@ -1,6 +1,8 @@
 """Phase 5: GitHub repository and portfolio website review endpoints."""
 from __future__ import annotations
 
+import uuid
+
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -89,3 +91,14 @@ def list_portfolio_reviews(user: AuthUser = Depends(get_current_user)):
         },
     ) or []
     return {"reviews": rows}
+
+
+@router.delete("/reviews/{review_id}")
+def delete_portfolio_review(review_id: uuid.UUID, user: AuthUser = Depends(get_current_user)):
+    rest_request(
+        "DELETE",
+        "portfolio_reviews",
+        access_token=user.access_token,
+        params={"id": f"eq.{review_id}", "user_id": f"eq.{user.user_id}"},
+    )
+    return {"status": "deleted"}

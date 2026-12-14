@@ -1,15 +1,20 @@
 """Phase 6: Student job board, opt-in applications, and verified HR workspace routes."""
 from __future__ import annotations
 
+import csv
+import io
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from core.auth import AuthUser, get_current_user, require_roles
 from core.career.applicant_ranker import DECISION_POLICY, rank_applicant
+from core.career.notifications import create_notification
 from core.rate_limit import enforce_rate_limit
-from core.supabase_client import rest_request
+from core.security import sanitize_csv_cell
+from core.supabase_client import rest_request, storage_signed_url
 
 router = APIRouter(prefix="/api", tags=["hr-workspace"])
 
@@ -116,6 +121,14 @@ def apply_to_job(job_id: uuid.UUID, payload: ApplyJobBody, user: AuthUser = Depe
         prefer="return=representation",
     )
     app_row = inserted[0] if isinstance(inserted, list) and inserted else inserted
+    if job.get("hr_user_id"):
+        create_notification(
+            user_id=str(job["hr_user_id"]),
+            kind="application",
+            title=f"New opt-in applicant for {job.get('title', 'role')}",
+            body=f"Bias-free fit estimate: {ranked['score']}/100 (human review required).",
+            link_page="career",
+        )
     return {"application": app_row, "ranking": ranked}
 
 
@@ -255,7 +268,7 @@ def hr_update_application_status(
         "GET",
         "applications",
         access_token=user.access_token,
-        params={"id": f"eq.{app_id}", "select": "id,status"},
+        params={"id": f"eq.{app_id}", "select": "id,status,student_id,job_postings(title)"},
     ) or []
     if not existing:
         raise HTTPException(status_code=404, detail="Application not found.")
@@ -279,7 +292,106 @@ def hr_update_application_status(
             "to_status": payload.status,
         },
     )
+    if existing[0].get("student_id"):
+        job_title = (existing[0].get("job_postings") or {}).get("title") or "your application"
+        create_notification(
+            user_id=str(existing[0]["student_id"]),
+            kind="application_status",
+            title=f"Status updated: {payload.status}",
+            body=f"Updated for {job_title} by HR.",
+            link_page="career",
+        )
     return {"application": rows[0] if rows else None}
+
+
+@router.get("/hr/applications/{app_id}/profile")
+def hr_get_opted_in_candidate_profile(
+    app_id: uuid.UUID,
+    user: AuthUser = Depends(require_roles("hr", "admin", require_verified_hr=True)),
+):
+    """View structured, job-relevant details for an opted-in applicant (never unshared traits)."""
+    apps = rest_request(
+        "GET",
+        "applications",
+        access_token=user.access_token,
+        params={"id": f"eq.{app_id}", "select": "id,student_id,resume_id,status,match_score,cover_note,match_reasons_json"},
+    ) or []
+    if not apps:
+        raise HTTPException(status_code=404, detail="Application not found.")
+    app_row = apps[0]
+    sid = app_row["student_id"]
+    if app_row["status"] == "withdrawn":
+        raise HTTPException(status_code=403, detail="Student withdrew this application.")
+
+    sp = rest_request("GET", "student_profiles", access_token=user.access_token, params={"user_id": f"eq.{sid}", "select": "branch,degree,grad_year,cgpa,bio"}) or []
+    skills = rest_request("GET", "student_skills", access_token=user.access_token, params={"user_id": f"eq.{sid}", "select": "skill_name,proficiency"}) or []
+    projects = rest_request("GET", "student_projects", access_token=user.access_token, params={"user_id": f"eq.{sid}", "select": "title,description,tech_stack,repo_url,live_url"}) or []
+    certs = rest_request("GET", "student_certificates", access_token=user.access_token, params={"user_id": f"eq.{sid}", "select": "title,issuer,issued_date,credential_url"}) or []
+
+    resume_url: str | None = None
+    resume_name: str | None = None
+    if app_row.get("resume_id"):
+        r_rows = rest_request("GET", "resumes", access_token=user.access_token, params={"id": f"eq.{app_row['resume_id']}", "select": "storage_path,file_name"}) or []
+        if r_rows:
+            try:
+                resume_url = storage_signed_url("resumes", r_rows[0]["storage_path"], access_token=user.access_token, expires_in=60)
+                resume_name = r_rows[0].get("file_name")
+            except HTTPException:
+                resume_url = None
+
+    return {
+        "application_id": app_row["id"],
+        "candidate_ref": str(sid)[:8],
+        "status": app_row["status"],
+        "match_score": app_row["match_score"],
+        "cover_note": app_row.get("cover_note") or "",
+        "career_profile": sp[0] if sp else {},
+        "skills": skills,
+        "projects": projects,
+        "certificates": certs,
+        "resume_download_url": resume_url,
+        "resume_file_name": resume_name,
+        "decision_policy": DECISION_POLICY,
+    }
+
+
+@router.get("/hr/jobs/{job_id}/applicants/csv")
+def hr_export_applicants_csv(
+    job_id: uuid.UUID,
+    status: str = Query("", pattern="^(|applied|reviewing|shortlisted|interview|offer|rejected|withdrawn)$"),
+    user: AuthUser = Depends(require_roles("hr", "admin", require_verified_hr=True)),
+):
+    """Export opt-in applicants for a job as formula-injection-protected CSV."""
+    params: dict[str, str] = {
+        "job_id": f"eq.{job_id}",
+        "select": "id,student_id,status,match_score,match_reasons_json,opted_in_at",
+        "order": "match_score.desc,opted_in_at.asc",
+    }
+    if status:
+        params["status"] = f"eq.{status}"
+    apps = rest_request("GET", "applications", access_token=user.access_token, params=params) or []
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["Candidate Ref", "Status", "Fit Estimate (0-100)", "Reasons Summary", "Opted In At"])
+    for a in apps:
+        summary = " | ".join(
+            f"{r.get('criterion')}: {r.get('points')}/{r.get('max_points')}"
+            for r in (a.get("match_reasons_json") or [])
+            if isinstance(r, dict)
+        )
+        writer.writerow([
+            sanitize_csv_cell(str(a["student_id"])[:8]),
+            sanitize_csv_cell(a.get("status")),
+            a.get("match_score", 0),
+            sanitize_csv_cell(summary),
+            sanitize_csv_cell(a.get("opted_in_at")),
+        ])
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="applicants-{str(job_id)[:8]}.csv"'},
+    )
 
 
 @router.post("/hr/applications/{app_id}/notes")

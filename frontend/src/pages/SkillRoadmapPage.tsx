@@ -58,10 +58,9 @@ export function SkillRoadmapPage() {
     }
   };
 
-  const toggleTask = async (taskId: string, cur: string) => {
-    const next = cur === "done" ? "todo" : "done";
+  const updateTask = async (taskId: string, status: "todo" | "in_progress" | "done") => {
     try {
-      await api.updateRoadmapTask(taskId, next);
+      await api.updateRoadmapTask(taskId, status);
       await loadRoadmaps();
     } catch (err) {
       pushToast("error", "Update Failed", err instanceof Error ? err.message : "Could not update task.");
@@ -149,6 +148,16 @@ export function SkillRoadmapPage() {
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
               India feed: {gaps.india_source_status}
             </p>
+            {gaps.have.length > 0 && (
+              <div className="border-t border-zinc-200 pt-2 dark:border-zinc-800">
+                <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 mb-1">
+                  Skills you already have ({gaps.have.length} / {gaps.have.length + gaps.gaps.length} covered)
+                </p>
+                <div className="flex flex-wrap gap-1">
+                  {gaps.have.map((sk) => <Badge key={sk} tone="emerald">{sk}</Badge>)}
+                </div>
+              </div>
+            )}
           </Card>
 
           <Card className="p-4 sm:p-5 space-y-3">
@@ -218,22 +227,28 @@ export function SkillRoadmapPage() {
               </div>
               <ul className="space-y-1.5 text-xs">
                 {rm.tasks.map((t) => (
-                  <li key={t.id} className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void toggleTask(t.id, t.status)}
-                      className="flex items-center gap-2 text-left hover:text-zinc-950 dark:hover:text-zinc-50"
-                    >
+                  <li key={t.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <select
+                        value={t.status}
+                        aria-label={`Status for ${t.title}`}
+                        onChange={(e) => void updateTask(t.id, e.target.value as "todo" | "in_progress" | "done")}
+                        className="rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-[10px] dark:border-zinc-700 dark:bg-zinc-950"
+                      >
+                        <option value="todo">To do</option>
+                        <option value="in_progress">In progress</option>
+                        <option value="done">Done</option>
+                      </select>
                       {t.status === "done" ? (
-                        <CheckSquare className="h-4 w-4 shrink-0 text-emerald-600" />
+                        <CheckSquare className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                       ) : (
-                        <Square className="h-4 w-4 shrink-0 text-zinc-400" />
+                        <Square className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
                       )}
-                      <span className={t.status === "done" ? "line-through text-zinc-400" : ""}>
+                      <span className={`truncate ${t.status === "done" ? "line-through text-zinc-400" : ""}`}>
                         <span className="font-mono text-[10px] text-zinc-400 mr-1.5">W{t.week_no}</span>
                         {t.title}
                       </span>
-                    </button>
+                    </div>
                     <a href={t.resource_url} target="_blank" rel="noreferrer" className="text-[11px] underline text-zinc-500 shrink-0">
                       Open
                     </a>

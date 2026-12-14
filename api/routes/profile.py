@@ -224,6 +224,32 @@ def add_skill(payload: SkillBody, user: AuthUser = Depends(get_current_user)):
     return {"item": rows[0] if isinstance(rows, list) and rows else rows}
 
 
+class BulkSkillsBody(BaseModel):
+    skills: list[str] = Field(..., min_length=1, max_length=40)
+    source: str = Field("resume", pattern="^(manual|resume)$")
+
+
+@router.post("/profile/skills/bulk")
+def add_skills_bulk(payload: BulkSkillsBody, user: AuthUser = Depends(get_current_user)):
+    """Bulk-sync skills (e.g., detected from resume ATS) into student_skills idempotently."""
+    cleaned = sorted({s.strip().lower()[:60] for s in payload.skills if s and s.strip()})
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="No valid skills provided.")
+    body = [
+        {"user_id": user.user_id, "skill_name": s, "proficiency": "intermediate", "source": payload.source}
+        for s in cleaned
+    ]
+    rows = rest_request(
+        "POST",
+        "student_skills",
+        access_token=user.access_token,
+        params={"on_conflict": "user_id,skill_name"},
+        json_body=body,
+        prefer="resolution=merge-duplicates,return=representation",
+    ) or []
+    return {"added": len(cleaned), "items": rows}
+
+
 @router.delete("/profile/skills/{item_id}")
 def delete_skill(item_id: uuid.UUID, user: AuthUser = Depends(get_current_user)):
     rest_request("DELETE", "student_skills", access_token=user.access_token, params={"id": f"eq.{item_id}", "user_id": f"eq.{user.user_id}"})
@@ -305,15 +331,7 @@ def upload_resume(resume: UploadFile = File(...), user: AuthUser = Depends(get_c
 
     storage_upload("resumes", object_path, raw, parsed.mime_type, access_token=user.access_token)
 
-    # Demote previous active resume cleanly before marking the new version active.
-    rest_request(
-        "PATCH",
-        "resumes",
-        access_token=user.access_token,
-        params={"user_id": f"eq.{user.user_id}", "is_active": "eq.true"},
-        json_body={"is_active": False},
-    )
-
+    # Insert inactive first so a DB error never leaves the student with zero active resumes.
     inserted = rest_request(
         "POST",
         "resumes",
@@ -327,11 +345,27 @@ def upload_resume(resume: UploadFile = File(...), user: AuthUser = Depends(get_c
             "size_bytes": parsed.size_bytes,
             "sha256": parsed.sha256,
             "extracted_text_redacted": redact_pii(parsed.text)[:20000],
-            "is_active": True,
+            "is_active": False,
         },
         prefer="return=representation",
     )
     row = inserted[0] if isinstance(inserted, list) and inserted else inserted
+    if isinstance(row, dict) and row.get("id"):
+        rest_request(
+            "PATCH",
+            "resumes",
+            access_token=user.access_token,
+            params={"user_id": f"eq.{user.user_id}", "is_active": "eq.true"},
+            json_body={"is_active": False},
+        )
+        rest_request(
+            "PATCH",
+            "resumes",
+            access_token=user.access_token,
+            params={"id": f"eq.{row['id']}", "user_id": f"eq.{user.user_id}"},
+            json_body={"is_active": True},
+        )
+        row["is_active"] = True
     if isinstance(row, dict):
         row = {k: v for k, v in row.items() if k != "extracted_text_redacted"}
     return {"status": "ok", "resume": row, "truncated": parsed.truncated}

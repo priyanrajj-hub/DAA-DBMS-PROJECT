@@ -428,17 +428,19 @@ export const api = {
       body: JSON.stringify({ company_name: companyName }),
     }),
 
-  analyzeResume: (role: string, file: File, includeAi = false, jobDescription = "") => {
+  analyzeResume: (role: string, file: File | null, includeAi = false, jobDescription = "", resumeId = "") => {
     const fd = new FormData();
     fd.append("role", role);
     fd.append("include_ai", includeAi ? "true" : "false");
     if (jobDescription.trim()) fd.append("job_description", jobDescription.trim());
-    fd.append("resume", file);
+    if (resumeId.trim()) fd.append("resume_id", resumeId.trim());
+    if (file) fd.append("resume", file);
     return request<{
       score: number;
       is_estimate: boolean;
       disclaimer?: string;
       estimated_without_jd?: boolean;
+      analyzed_from_saved_resume?: boolean;
       jobs_analyzed: number;
       attribution: { source: string; url: string };
       file_meta?: { file_name: string; ext: string; size_bytes: number; page_count: number; truncated: boolean };
@@ -851,6 +853,83 @@ export const api = {
       notifications: { id: string; kind: string; title: string; body: string; read_at: string | null; created_at: string }[];
       unread: number;
     }>("/api/career/notifications"),
+
+  getPublicRemoteJobs: (role = "software developer") =>
+    request<{
+      jobs: { title: string; company: string; url: string }[];
+      attribution: { name: string; license: string; text: string; url: string };
+    }>(`/api/public/remote-jobs?role=${encodeURIComponent(role)}`),
+
+  addSkillsBulk: (skills: string[], source: "manual" | "resume" = "resume") =>
+    request<{ added: number }>("/api/career/profile/skills/bulk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ skills, source }),
+    }),
+
+  deletePortfolioReview: (reviewId: string) =>
+    request<{ status: string }>(`/api/career/reviews/${encodeURIComponent(reviewId)}`, { method: "DELETE" }),
+
+  hrUpdateJobStatus: (jobId: string, status: "draft" | "open" | "closed") =>
+    request<{ job: Record<string, unknown> }>(`/api/hr/jobs/${encodeURIComponent(jobId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    }),
+
+  hrGetCandidateProfile: (appId: string) =>
+    request<{
+      application_id: string;
+      candidate_ref: string;
+      status: string;
+      match_score: number;
+      cover_note: string;
+      career_profile: { branch?: string; degree?: string; grad_year?: number | null; cgpa?: number | null; bio?: string };
+      skills: { skill_name: string; proficiency: string }[];
+      projects: { title: string; description: string; tech_stack: string[]; repo_url: string; live_url: string }[];
+      certificates: { title: string; issuer: string; issued_date: string | null }[];
+      resume_download_url: string | null;
+      resume_file_name: string | null;
+    }>(`/api/hr/applications/${encodeURIComponent(appId)}/profile`),
+
+  hrExportApplicantsCsv: async (jobId: string, status = "") => {
+    const supaToken = supabaseTokenGetter ? supabaseTokenGetter() : null;
+    const headers: Record<string, string> = {};
+    if (supaToken) headers.Authorization = `Bearer ${supaToken}`;
+    const res = await fetch(`/api/hr/jobs/${encodeURIComponent(jobId)}/applicants/csv?status=${encodeURIComponent(status)}`, { headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `applicants-${jobId.slice(0, 8)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  adminListReports: () =>
+    request<{
+      reports: {
+        id: string; reporter_id: string; reported_user_id: string;
+        message_id: number | null; reason: string; status: "open" | "reviewed" | "resolved"; created_at: string;
+      }[];
+    }>("/api/admin/reports"),
+
+  adminUpdateReport: (reportId: string, status: "open" | "reviewed" | "resolved") =>
+    request<{ report: Record<string, unknown> }>(`/api/admin/reports/${encodeURIComponent(reportId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    }),
+
+  updateInterviewStatus: (interviewId: string, status: "scheduled" | "rescheduled" | "cancelled" | "completed") =>
+    request<{ interview: Record<string, unknown> }>(`/api/career/interviews/${encodeURIComponent(interviewId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    }),
 
   markAllNotificationsRead: () =>
     request<{ status: string }>("/api/career/notifications/read-all", { method: "POST" }),

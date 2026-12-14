@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Flag, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth, type HrStatus, type UserRole } from "../contexts/AuthContext";
 import { useToast } from "../components/Toast";
@@ -31,6 +31,7 @@ export function AdminRolesPage() {
   const { pushToast } = useToast();
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [logs, setLogs] = useState<CareerAuditRow[]>([]);
+  const [reports, setReports] = useState<Awaited<ReturnType<typeof api.adminListReports>>["reports"]>([]);
   const [roleFilter, setRoleFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -44,12 +45,14 @@ export function AdminRolesPage() {
     setLoading(true);
     setError(null);
     try {
-      const [uRes, lRes] = await Promise.all([
+      const [uRes, lRes, rRes] = await Promise.all([
         api.adminListUsers(roleFilter),
         api.adminGetCareerAuditLog(),
+        api.adminListReports().catch(() => ({ reports: [] })),
       ]);
       setUsers(uRes.users);
       setLogs(lRes.logs);
+      setReports(rRes.reports);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load admin governance data.");
     } finally {
@@ -206,6 +209,45 @@ export function AdminRolesPage() {
               </tbody>
             </table>
           </div>
+        )}
+      </Card>
+
+      <Card className="p-4 sm:p-5">
+        <div className="mb-3 flex items-center gap-2">
+          <Flag className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+          <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+            Abuse Reports Moderation
+          </h3>
+        </div>
+        {reports.length === 0 ? (
+          <EmptyState title="No abuse reports" description="Reports filed from HR Connect appear here for admin review." />
+        ) : (
+          <ul className="divide-y divide-zinc-100 text-xs dark:divide-zinc-800/70">
+            {reports.map((rep) => (
+              <li key={rep.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <div className="space-y-0.5">
+                  <p className="font-medium text-zinc-900 dark:text-zinc-100">{rep.reason}</p>
+                  <p className="font-mono text-[10px] text-zinc-500">
+                    Reporter {rep.reporter_id.slice(0, 8)} → User {rep.reported_user_id.slice(0, 8)} · {new Date(rep.created_at).toLocaleString()}
+                  </p>
+                </div>
+                <select
+                  value={rep.status}
+                  aria-label="Update report status"
+                  onChange={(e) =>
+                    void api.adminUpdateReport(rep.id, e.target.value as "open" | "reviewed" | "resolved")
+                      .then(loadAll)
+                      .catch((err) => pushToast("error", "Failed", err.message))
+                  }
+                  className="rounded-md border border-zinc-300 bg-white px-2 py-1 text-[11px] dark:border-zinc-700 dark:bg-zinc-950"
+                >
+                  <option value="open">Open</option>
+                  <option value="reviewed">Reviewed</option>
+                  <option value="resolved">Resolved</option>
+                </select>
+              </li>
+            ))}
+          </ul>
         )}
       </Card>
 

@@ -92,6 +92,7 @@ app.include_router(portfolio.router)
 app.include_router(hr.router)
 app.include_router(comms.router)
 app.include_router(career.router)
+app.include_router(career.public_router)
 app.include_router(institution.router)
 app.include_router(security.router)
 

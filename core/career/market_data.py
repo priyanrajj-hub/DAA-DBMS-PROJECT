@@ -206,37 +206,82 @@ def _cache_set(key: str, source: str, payload: Any, ttl_seconds: int, attributio
         logger.warning("Failed to persist external cache for %s: %s", key, exc)
 
 
+_ROLE_SYNONYMS: dict[str, set[str]] = {
+    "software": {"software", "developer", "engineer", "programming", "backend", "frontend", "full-stack", "fullstack", "devops", "sre"},
+    "developer": {"developer", "engineer", "software", "programmer", "backend", "frontend", "full-stack", "fullstack"},
+    "engineer": {"engineer", "developer", "software", "devops", "sre", "architect"},
+    "backend": {"backend", "api", "server", "python", "java", "node", "go", "sql", "database"},
+    "frontend": {"frontend", "react", "typescript", "javascript", "ui", "css", "web"},
+    "fullstack": {"full-stack", "fullstack", "developer", "engineer", "react", "node", "python"},
+    "data": {"data", "analyst", "analytics", "sql", "bi", "ml", "machine learning", "etl", "python"},
+    "ml": {"machine learning", "ml", "ai", "data scientist", "pytorch", "tensorflow", "deep learning"},
+    "devops": {"devops", "sre", "cloud", "kubernetes", "docker", "terraform", "ci/cd", "infrastructure"},
+    "security": {"security", "cybersecurity", "infosec", "appsec", "soc", "pentest"},
+}
+
+
+def _filter_and_rank_jobs(jobs: list[dict[str, Any]], norm_role: str) -> list[dict[str, Any]]:
+    if not norm_role:
+        return jobs
+    raw_tokens = [t for t in re.split(r"[^a-z0-9+#.]+", norm_role) if len(t) >= 2]
+    terms: set[str] = set(raw_tokens)
+    for tok in raw_tokens:
+        terms.update(_ROLE_SYNONYMS.get(tok, set()))
+    if not terms:
+        return jobs
+
+    scored: list[tuple[int, dict[str, Any]]] = []
+    for job in jobs:
+        title = str(job.get("title") or "").lower()
+        cat = str(job.get("category") or "").lower()
+        desc = str(job.get("description") or "").lower()
+        pts = 0
+        for t in terms:
+            pat = re.escape(t)
+            if re.search(rf"(?<![a-z0-9]){pat}(?![a-z0-9])", title):
+                pts += 4
+            elif re.search(rf"(?<![a-z0-9]){pat}(?![a-z0-9])", cat):
+                pts += 3
+            elif re.search(rf"(?<![a-z0-9]){pat}(?![a-z0-9])", desc):
+                pts += 1
+        if pts > 0:
+            scored.append((pts, job))
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [j for _, j in scored]
+
+
 def fetch_remotive_jobs(role: str) -> list[dict[str, Any]]:
+    """Fetch Remotive's public feed once per 6h (<= 4 req/day total) and filter locally by role relevance."""
     norm_role = role.strip().lower()[:60]
-    cache_key = f"remotive:{norm_role}"
-    cached = _cache_get(cache_key)
-    if cached is not None:
-        return cached
-    try:
-        res = httpx.get(
-            "https://remotive.com/api/remote-jobs",
-            params={"search": norm_role, "limit": 60},
-            timeout=15.0,
-        )
-        res.raise_for_status()
-        jobs = res.json().get("jobs", [])
-        if not isinstance(jobs, list):
-            jobs = []
-        trimmed = [
-            {
-                "title": str(j.get("title") or "Role"),
-                "company_name": str(j.get("company_name") or "Company"),
-                "url": str(j.get("url") or ""),
-                "description": re.sub(r"<[^>]+>", " ", str(j.get("description") or ""))[:4000],
-                "source": "remotive",
-            }
-            for j in jobs
-            if isinstance(j, dict) and _safe_https_url(j.get("url"))
-        ]
-        _cache_set(cache_key, "remotive", trimmed, REMOTIVE_TTL_SECONDS, ATTRIBUTIONS["remotive"]["text"])
-        return trimmed
-    except (httpx.HTTPError, ValueError):
-        return []
+    cache_key = "remotive:feed"
+    trimmed = _cache_get(cache_key)
+    if trimmed is None:
+        try:
+            res = httpx.get(
+                "https://remotive.com/api/remote-jobs",
+                params={"limit": 100},
+                timeout=15.0,
+            )
+            res.raise_for_status()
+            jobs = res.json().get("jobs", [])
+            if not isinstance(jobs, list):
+                jobs = []
+            trimmed = [
+                {
+                    "title": str(j.get("title") or "Role"),
+                    "company_name": str(j.get("company_name") or "Company"),
+                    "category": str(j.get("category") or ""),
+                    "url": str(j.get("url") or ""),
+                    "description": re.sub(r"<[^>]+>", " ", str(j.get("description") or ""))[:4000],
+                    "source": "remotive",
+                }
+                for j in jobs
+                if isinstance(j, dict) and _safe_https_url(j.get("url"))
+            ]
+            _cache_set(cache_key, "remotive", trimmed, REMOTIVE_TTL_SECONDS, ATTRIBUTIONS["remotive"]["text"])
+        except (httpx.HTTPError, ValueError):
+            return []
+    return _filter_and_rank_jobs(trimmed, norm_role)
 
 
 def fetch_adzuna_india_jobs(role: str) -> tuple[list[dict[str, Any]], bool]:

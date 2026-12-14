@@ -237,6 +237,29 @@ def admin_list_reports(user: AuthUser = Depends(require_roles("admin"))):
     return {"reports": rows}
 
 
+class UpdateReportBody(BaseModel):
+    status: str = Field(..., pattern="^(open|reviewed|resolved)$")
+
+
+@router.patch("/admin/reports/{report_id}")
+def admin_update_report(
+    report_id: uuid.UUID,
+    payload: UpdateReportBody,
+    user: AuthUser = Depends(require_roles("admin")),
+):
+    rows = rest_request(
+        "PATCH",
+        "abuse_reports",
+        access_token=user.access_token,
+        params={"id": f"eq.{report_id}"},
+        json_body={"status": payload.status},
+        prefer="return=representation",
+    ) or []
+    if not rows:
+        raise HTTPException(status_code=404, detail="Report not found.")
+    return {"report": rows[0]}
+
+
 @router.post("/career/interviews")
 def schedule_interview(
     payload: InterviewCreateBody,

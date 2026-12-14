@@ -22,9 +22,36 @@ const SecurityAuditPage = lazy(() => import("./pages/SecurityAuditPage").then((m
 const AdminRolesPage = lazy(() => import("./pages/AdminRolesPage").then((m) => ({ default: m.AdminRolesPage })));
 const ExportPage = lazy(() => import("./pages/ExportPage").then((m) => ({ default: m.ExportPage })));
 
+const VALID_PAGES: ReadonlySet<string> = new Set([
+  "dashboard", "career", "matching-lab", "compare", "data-studio", "ai-hub",
+  "students", "openings", "sql-console", "overrides", "security", "admin-roles", "export",
+]);
+
+function readInitialPage(): PageId {
+  const hash = window.location.hash.replace(/^#/, "").trim();
+  // Never interfere with Supabase auth callback hashes like #access_token=...
+  if (VALID_PAGES.has(hash)) return hash as PageId;
+  return "dashboard";
+}
+
 function AppShell() {
   const { profile } = useAuth();
-  const [page, setPage] = useState<PageId>("dashboard");
+  const [page, setPageState] = useState<PageId>(readInitialPage);
+  const setPage = useCallback((next: PageId) => {
+    setPageState(next);
+    if (!window.location.hash.includes("access_token=")) {
+      window.history.replaceState(null, "", `#${next}`);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onHash = () => {
+      const hash = window.location.hash.replace(/^#/, "").trim();
+      if (VALID_PAGES.has(hash)) setPageState(hash as PageId);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   const [category, setCategory] = useState<CategoryKind>("PLACEMENT");
   const [algorithm, setAlgorithm] = useState<AlgorithmName>("MinCostMaxFlow");
   const [darkMode, setDarkMode] = useState<boolean>(() => {

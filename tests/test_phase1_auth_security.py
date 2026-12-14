@@ -13,8 +13,8 @@ from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from fastapi.testclient import TestClient
 
 from api.main import app
-from api.routes import career
 from core import auth as auth_mod
+from core.career import market_data
 from core.config import get_auth_mode
 
 TEST_SUPABASE_URL = "https://example.supabase.co"
@@ -202,7 +202,7 @@ def supabase_env(monkeypatch):
 
     monkeypatch.setattr(httpx, "get", fake_get)
     monkeypatch.setattr(httpx, "post", fake_post)
-    career._cache.clear()
+    market_data._local_cache.clear()
     return {
         "es_priv": es_priv,
         "rs_priv": rs_priv,

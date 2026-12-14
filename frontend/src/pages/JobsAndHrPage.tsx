@@ -1,15 +1,19 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Briefcase, CheckCircle2, FileText, Plus, ShieldCheck } from "lucide-react";
+import { Briefcase, CheckCircle2, Download, ExternalLink, FileText, Plus, ShieldCheck, UserCheck } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
+import { isSafeHttpsUrl } from "../lib/supabase";
 import { useToast } from "../components/Toast";
 import { Badge, Card, EmptyState, ErrorState, LoadingState } from "../components/UiPrimitives";
 
 type OpenJob = Awaited<ReturnType<typeof api.listOpenJobs>>["jobs"][number];
 type MyApp = Awaited<ReturnType<typeof api.listMyApplications>>["applications"][number];
 type Applicant = Awaited<ReturnType<typeof api.hrListApplicants>>["applicants"][number];
+type SavedResume = Awaited<ReturnType<typeof api.getFullProfile>>["resumes"][number];
+type CandidateProfile = Awaited<ReturnType<typeof api.hrGetCandidateProfile>>;
 
 const STATUS_OPTIONS = ["applied", "reviewing", "shortlisted", "interview", "offer", "rejected"] as const;
+const JOB_STATUS_OPTIONS = ["open", "draft", "closed"] as const;
 
 export function JobsAndHrPage() {
   const { profile } = useAuth();
@@ -19,9 +23,13 @@ export function JobsAndHrPage() {
 
   const [jobs, setJobs] = useState<OpenJob[]>([]);
   const [myApps, setMyApps] = useState<MyApp[]>([]);
+  const [savedResumes, setSavedResumes] = useState<SavedResume[]>([]);
+  const [selectedResumeByJob, setSelectedResumeByJob] = useState<Record<string, string>>({});
   const [hrJobs, setHrJobs] = useState<OpenJob[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string>("");
   const [applicants, setApplicants] = useState<Applicant[]>([]);
+  const [expandedProfiles, setExpandedProfiles] = useState<Record<string, CandidateProfile>>({});
+  const [loadingProfileId, setLoadingProfileId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState("");
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [jobDraft, setJobDraft] = useState({ company_name: profile?.company_name || "", title: "", description: "", location: "Remote", work_mode: "remote", salary_range: "", required_skills: "", min_cgpa: "" });
@@ -35,6 +43,12 @@ export function JobsAndHrPage() {
       const [jRes, aRes] = await Promise.all([api.listOpenJobs(), api.listMyApplications()]);
       setJobs(jRes.jobs);
       setMyApps(aRes.applications);
+      try {
+        const pRes = await api.getFullProfile();
+        setSavedResumes(pRes.resumes);
+      } catch {
+        setSavedResumes([]);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load jobs.");
     } finally {
@@ -71,11 +85,33 @@ export function JobsAndHrPage() {
 
   const handleApply = async (jobId: string) => {
     try {
-      await api.applyToJob(jobId);
+      const activeId = savedResumes.find((r) => r.is_active)?.id || "";
+      const chosenId = selectedResumeByJob[jobId] ?? activeId;
+      await api.applyToJob(jobId, "", chosenId || undefined);
       pushToast("success", "Application Submitted", "Your profile was opted in for this role.");
       await loadBoard();
     } catch (e) {
       pushToast("error", "Apply Failed", e instanceof Error ? e.message : "Unable to apply.");
+    }
+  };
+
+  const handleToggleCandidateProfile = async (appId: string) => {
+    if (expandedProfiles[appId]) {
+      setExpandedProfiles((prev) => {
+        const next = { ...prev };
+        delete next[appId];
+        return next;
+      });
+      return;
+    }
+    setLoadingProfileId(appId);
+    try {
+      const data = await api.hrGetCandidateProfile(appId);
+      setExpandedProfiles((prev) => ({ ...prev, [appId]: data }));
+    } catch (e) {
+      pushToast("error", "Profile Unavailable", e instanceof Error ? e.message : "Could not load opted-in profile.");
+    } finally {
+      setLoadingProfileId(null);
     }
   };
 
@@ -148,7 +184,7 @@ export function JobsAndHrPage() {
                   <div className="flex flex-wrap gap-1">
                     {j.required_skills.map((s) => <Badge key={s} tone="slate">{s}</Badge>)}
                   </div>
-                  <div className="flex items-center justify-between pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     {j.my_application ? (
                       <div className="flex items-center gap-2 text-xs">
                         <Badge tone="emerald"><CheckCircle2 className="h-3 w-3" /> {j.my_application.status}</Badge>
@@ -157,9 +193,26 @@ export function JobsAndHrPage() {
                         )}
                       </div>
                     ) : (
-                      <button type="button" onClick={() => void handleApply(j.id)} className="rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900">
-                        Opt in & Apply
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {savedResumes.length > 0 && (
+                          <select
+                            aria-label={`Select resume for ${j.title}`}
+                            value={selectedResumeByJob[j.id] ?? (savedResumes.find((r) => r.is_active)?.id || "")}
+                            onChange={(e) => setSelectedResumeByJob((prev) => ({ ...prev, [j.id]: e.target.value }))}
+                            className="rounded-md border border-zinc-300 bg-white px-2 py-1 text-[11px] dark:border-zinc-700 dark:bg-zinc-950"
+                          >
+                            <option value="">No resume attached</option>
+                            {savedResumes.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                v{r.version}: {r.file_name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <button type="button" onClick={() => void handleApply(j.id)} className="rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900">
+                          Opt in & Apply
+                        </button>
+                      </div>
                     )}
                   </div>
                 </Card>
@@ -213,13 +266,40 @@ export function JobsAndHrPage() {
           <Card className="p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <select className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950" value={selectedJobId} onChange={(e) => setSelectedJobId(e.target.value)}>
+                <select aria-label="Select job posting" className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950" value={selectedJobId} onChange={(e) => setSelectedJobId(e.target.value)}>
                   {hrJobs.map((j) => <option key={j.id} value={j.id}>{j.title} ({j.status})</option>)}
                 </select>
-                <select className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                {selectedJobId && (
+                  <select
+                    aria-label="Job posting status"
+                    className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950"
+                    value={hrJobs.find((j) => j.id === selectedJobId)?.status || "open"}
+                    onChange={(e) => {
+                      const next = e.target.value as "draft" | "open" | "closed";
+                      void api.hrUpdateJobStatus(selectedJobId, next)
+                        .then(() => {
+                          pushToast("success", "Job Updated", `Posting set to ${next}.`);
+                          return loadHr();
+                        })
+                        .catch((err) => pushToast("error", "Update Failed", err instanceof Error ? err.message : "Could not update status."));
+                    }}
+                  >
+                    {JOB_STATUS_OPTIONS.map((st) => <option key={st} value={st}>Job: {st}</option>)}
+                  </select>
+                )}
+                <select aria-label="Filter applicants by status" className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
                   <option value="">All statuses</option>
                   {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
+                {selectedJobId && (
+                  <button
+                    type="button"
+                    onClick={() => void api.hrExportApplicantsCsv(selectedJobId, statusFilter).catch((err) => pushToast("error", "Export Failed", err instanceof Error ? err.message : "CSV export failed."))}
+                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export CSV
+                  </button>
+                )}
               </div>
               <p className="text-[11px] text-zinc-500">
                 Ranked solely on skills, projects, certs & CGPA threshold (never name, gender, photo, or college brand).
@@ -237,15 +317,90 @@ export function JobsAndHrPage() {
                         <span className="font-mono text-[11px] text-zinc-500">Candidate {a.student_id.slice(0, 8)}</span>
                         <Badge tone={a.match_score >= 70 ? "emerald" : "amber"}>Fit score: {a.match_score}/100</Badge>
                       </div>
-                      <select
-                        value={a.status}
-                        aria-label="Update candidate status"
-                        onChange={(e) => void api.hrUpdateAppStatus(a.id, e.target.value).then(loadHr)}
-                        className="rounded-md border border-zinc-300 bg-white px-2 py-1 text-[11px] dark:border-zinc-700 dark:bg-zinc-950"
-                      >
-                        {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
-                      </select>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={loadingProfileId === a.id}
+                          onClick={() => void handleToggleCandidateProfile(a.id)}
+                          className="inline-flex items-center gap-1 rounded-md border border-zinc-300 px-2 py-1 text-[11px] font-medium hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        >
+                          <UserCheck className="h-3 w-3" />
+                          {expandedProfiles[a.id] ? "Hide Profile" : loadingProfileId === a.id ? "Loading…" : "View Profile"}
+                        </button>
+                        <select
+                          value={a.status}
+                          aria-label="Update candidate status"
+                          onChange={(e) => void api.hrUpdateAppStatus(a.id, e.target.value).then(loadHr)}
+                          className="rounded-md border border-zinc-300 bg-white px-2 py-1 text-[11px] dark:border-zinc-700 dark:bg-zinc-950"
+                        >
+                          {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+                        </select>
+                      </div>
                     </div>
+                    {expandedProfiles[a.id] && (() => {
+                      const cp = expandedProfiles[a.id];
+                      return (
+                        <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 space-y-2 text-[11px] dark:border-zinc-800 dark:bg-zinc-900/60">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                              Opted-in Candidate Snapshot ({cp.candidate_ref})
+                            </span>
+                            {cp.resume_download_url && isSafeHttpsUrl(cp.resume_download_url) && (
+                              <a
+                                href={cp.resume_download_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 font-medium text-emerald-700 underline hover:text-emerald-900 dark:text-emerald-400"
+                              >
+                                <Download className="h-3 w-3" />
+                                Resume: {cp.resume_file_name || "Download"} (60s link)
+                              </a>
+                            )}
+                          </div>
+                          {(cp.career_profile.degree || cp.career_profile.branch || cp.career_profile.cgpa != null) && (
+                            <p className="text-zinc-600 dark:text-zinc-400">
+                              {[cp.career_profile.degree, cp.career_profile.branch, cp.career_profile.grad_year ? `Class of ${cp.career_profile.grad_year}` : null, cp.career_profile.cgpa != null ? `CGPA ${cp.career_profile.cgpa}` : null].filter(Boolean).join(" · ")}
+                            </p>
+                          )}
+                          {cp.career_profile.bio && <p className="text-zinc-700 dark:text-zinc-300">{cp.career_profile.bio}</p>}
+                          {cp.cover_note && (
+                            <p className="italic text-zinc-600 dark:text-zinc-400">Cover note: &ldquo;{cp.cover_note}&rdquo;</p>
+                          )}
+                          {cp.skills.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {cp.skills.map((s) => <Badge key={s.skill_name} tone="slate">{s.skill_name} ({s.proficiency})</Badge>)}
+                            </div>
+                          )}
+                          {cp.projects.length > 0 && (
+                            <div className="space-y-1">
+                              <p className="font-medium text-zinc-800 dark:text-zinc-200">Projects</p>
+                              {cp.projects.map((p, idx) => (
+                                <div key={`${p.title}-${idx}`} className="flex flex-wrap items-center gap-2 text-zinc-600 dark:text-zinc-400">
+                                  <span className="font-medium text-zinc-800 dark:text-zinc-200">{p.title}</span>
+                                  {p.tech_stack.length > 0 && <span>[{p.tech_stack.join(", ")}]</span>}
+                                  {isSafeHttpsUrl(p.repo_url) && (
+                                    <a href={p.repo_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline">
+                                      Repo <ExternalLink className="h-2.5 w-2.5" />
+                                    </a>
+                                  )}
+                                  {isSafeHttpsUrl(p.live_url) && (
+                                    <a href={p.live_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline">
+                                      Live <ExternalLink className="h-2.5 w-2.5" />
+                                    </a>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          {cp.certificates.length > 0 && (
+                            <p className="text-zinc-600 dark:text-zinc-400">
+                              <span className="font-medium text-zinc-800 dark:text-zinc-200">Certificates:</span>{" "}
+                              {cp.certificates.map((c) => `${c.title} (${c.issuer})`).join(", ")}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <ul className="grid gap-1 sm:grid-cols-2 text-[11px] text-zinc-600 dark:text-zinc-400">
                       {a.match_reasons_json.map((r) => (
                         <li key={r.criterion}>• <span className="font-medium">{r.criterion}:</span> {r.points}/{r.max_points} — {r.detail}</li>
