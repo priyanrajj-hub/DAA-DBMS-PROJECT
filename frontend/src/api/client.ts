@@ -762,4 +762,96 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ note }),
     }),
+
+  // Phase 7: Messaging, Attachments, Blocks, Reports, Interviews (.ics), Notifications
+  getUnreadCounts: () =>
+    request<{ total_unread: number; by_sender: Record<string, number> }>("/api/career/messages/unread"),
+
+  sendMessage: (
+    recipientId: string,
+    body: string,
+    attachment?: { attachment_path: string; attachment_name: string; attachment_mime: string; attachment_size: number }
+  ) =>
+    request<{ message: Record<string, unknown> }>("/api/career/messages/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ recipient_id: recipientId, body, ...(attachment ?? {}) }),
+    }),
+
+  markMessagesRead: (peerId: string) =>
+    request<{ status: string }>("/api/career/messages/mark-read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ peer_id: peerId }),
+    }),
+
+  uploadChatAttachment: (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return request<{ attachment_path: string; attachment_name: string; attachment_mime: string; attachment_size: number }>(
+      "/api/career/messages/attachments",
+      { method: "POST", body: fd }
+    );
+  },
+
+  signChatAttachment: (path: string) =>
+    request<{ url: string; expires_in: number }>(`/api/career/messages/attachments/sign?path=${encodeURIComponent(path)}`),
+
+  listBlocks: () => request<{ blocks: { blocked_id: string; created_at: string }[] }>("/api/career/blocks"),
+  blockUser: (blockedId: string) =>
+    request<{ status: string }>("/api/career/blocks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ blocked_id: blockedId }),
+    }),
+  unblockUser: (blockedId: string) =>
+    request<{ status: string }>(`/api/career/blocks/${encodeURIComponent(blockedId)}`, { method: "DELETE" }),
+
+  reportAbuse: (reportedUserId: string, reason: string, messageId?: number) =>
+    request<{ report: Record<string, unknown> }>("/api/career/reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reported_user_id: reportedUserId, reason, message_id: messageId ?? null }),
+    }),
+
+  scheduleInterview: (payload: Record<string, unknown>) =>
+    request<{ interview: Record<string, unknown> }>("/api/career/interviews", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  listInterviews: () =>
+    request<{
+      interviews: {
+        id: string; title: string; starts_at: string; ends_at: string;
+        timezone: string; meeting_mode: string; meeting_ref: string; status: string;
+      }[];
+    }>("/api/career/interviews"),
+
+  downloadInterviewIcs: async (interviewId: string) => {
+    const supaToken = supabaseTokenGetter ? supabaseTokenGetter() : null;
+    const headers: Record<string, string> = {};
+    if (supaToken) headers.Authorization = `Bearer ${supaToken}`;
+    const res = await fetch(`/api/career/interviews/${encodeURIComponent(interviewId)}/ics`, { headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `allociq-interview-${interviewId.slice(0, 8)}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  listNotifications: () =>
+    request<{
+      notifications: { id: string; kind: string; title: string; body: string; read_at: string | null; created_at: string }[];
+      unread: number;
+    }>("/api/career/notifications"),
+
+  markAllNotificationsRead: () =>
+    request<{ status: string }>("/api/career/notifications/read-all", { method: "POST" }),
 };

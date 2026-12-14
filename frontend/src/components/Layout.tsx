@@ -21,6 +21,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { NotificationBell } from "./NotificationBell";
 import { CategorySwitch } from "./UiPrimitives";
 import type { CategoryKind, InstitutionConfig, SecurityStatus } from "../types/api";
 import type { UserRole } from "../contexts/AuthContext";
@@ -230,6 +231,7 @@ export function Layout({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <NotificationBell />
             {onOpenAuth && (
               <button
                 type="button"

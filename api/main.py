@@ -13,6 +13,7 @@ from api.routes import (
     ai,
     auth,
     career,
+    comms,
     dashboard,
     data_studio,
     entities,
@@ -61,7 +62,7 @@ async def ensure_db_ready(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
     if request.url.path.startswith(
         ("/api/security", "/api/ai", "/api/career", "/api/admin", "/api/export")
     ):
@@ -89,6 +90,7 @@ app.include_router(profile.router)
 app.include_router(roadmap.router)
 app.include_router(portfolio.router)
 app.include_router(hr.router)
+app.include_router(comms.router)
 app.include_router(career.router)
 app.include_router(institution.router)
 app.include_router(security.router)
