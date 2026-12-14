@@ -7,3 +7,4 @@
 \i migrations/0003_ats_analyses.sql
 \i migrations/0004_skill_roadmaps.sql
 \i migrations/0005_portfolio_reviews.sql
+\i migrations/0006_hr_workspace.sql

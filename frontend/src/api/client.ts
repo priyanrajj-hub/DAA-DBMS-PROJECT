@@ -692,4 +692,74 @@ export const api = {
         score: number | null; created_at: string;
       }[];
     }>("/api/career/reviews"),
+
+  // Phase 6: Job Board & HR Workspace
+  listOpenJobs: () =>
+    request<{
+      jobs: {
+        id: string; company_name: string; title: string; description: string;
+        location: string; work_mode: string; salary_range: string;
+        required_skills: string[]; min_cgpa: number | null; is_demo: boolean; status: string;
+        my_application?: { id: string; status: string; match_score: number } | null;
+      }[];
+      decision_policy: string;
+    }>("/api/career/jobs"),
+
+  applyToJob: (jobId: string, coverNote = "", resumeId?: string) =>
+    request<{ application: Record<string, unknown> }>(`/api/career/jobs/${encodeURIComponent(jobId)}/apply`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cover_note: coverNote, resume_id: resumeId ?? null }),
+    }),
+
+  listMyApplications: () =>
+    request<{
+      applications: {
+        id: string; job_id: string; status: string; match_score: number;
+        opted_in_at: string;
+        job_postings?: { title: string; company_name: string; location: string; work_mode: string; is_demo: boolean };
+      }[];
+    }>("/api/career/applications/me"),
+
+  withdrawApplication: (appId: string) =>
+    request<{ application: Record<string, unknown> }>(`/api/career/applications/${encodeURIComponent(appId)}/withdraw`, { method: "POST" }),
+
+  hrListJobs: () =>
+    request<{
+      jobs: {
+        id: string; company_name: string; title: string; description: string;
+        location: string; work_mode: string; salary_range: string;
+        required_skills: string[]; min_cgpa: number | null; is_demo: boolean; status: string;
+      }[];
+    }>("/api/hr/jobs"),
+
+  hrCreateJob: (payload: Record<string, unknown>) =>
+    request<{ job: Record<string, unknown> }>("/api/hr/jobs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  hrListApplicants: (jobId: string, status = "") =>
+    request<{
+      applicants: {
+        id: string; student_id: string; status: string; match_score: number;
+        match_reasons_json: { criterion: string; points: number; max_points: number; detail: string }[];
+        private_notes: { id: string; note: string; created_at: string }[];
+      }[];
+    }>(`/api/hr/jobs/${encodeURIComponent(jobId)}/applicants?status=${encodeURIComponent(status)}`),
+
+  hrUpdateAppStatus: (appId: string, status: string) =>
+    request<{ application: Record<string, unknown> }>(`/api/hr/applications/${encodeURIComponent(appId)}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    }),
+
+  hrAddNote: (appId: string, note: string) =>
+    request<{ note: Record<string, unknown> }>(`/api/hr/applications/${encodeURIComponent(appId)}/notes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ note }),
+    }),
 };

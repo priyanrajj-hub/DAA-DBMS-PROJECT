@@ -16,6 +16,7 @@ from api.routes import (
     dashboard,
     data_studio,
     entities,
+    hr,
     institution,
     matching,
     overrides,
@@ -87,6 +88,7 @@ app.include_router(admin.router)
 app.include_router(profile.router)
 app.include_router(roadmap.router)
 app.include_router(portfolio.router)
+app.include_router(hr.router)
 app.include_router(career.router)
 app.include_router(institution.router)
 app.include_router(security.router)

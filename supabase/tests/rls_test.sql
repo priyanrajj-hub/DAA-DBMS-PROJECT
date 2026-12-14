@@ -153,7 +153,42 @@ begin
     assert v_count = 0, 'RLS FAIL: Student B read Student A resumes';
   end if;
 
-  raise notice 'ALL PHASE 1-2 RLS & RBAC ASSERTIONS PASSED';
+  -- Phase 6 RLS checks (if migration 0006 applied)
+  if exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'hr_private_notes') then
+    declare
+      v_job_id uuid;
+      v_app_id uuid;
+    begin
+      perform set_config('request.jwt.claim.sub', v_hr_verified::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', v_hr_verified::text, 'role', 'authenticated')::text, true);
+      insert into public.job_postings (hr_user_id, company_name, title, description, required_skills, status)
+        values (v_hr_verified, 'Acme Corp', 'Backend Intern', 'Build FastAPI APIs and SQL schemas.', array['python','sql'], 'open')
+        returning id into v_job_id;
+
+      perform set_config('request.jwt.claim.sub', v_student_a::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', v_student_a::text, 'role', 'authenticated')::text, true);
+      insert into public.applications (job_id, student_id, status, match_score)
+        values (v_job_id, v_student_a, 'applied', 80)
+        returning id into v_app_id;
+
+      perform set_config('request.jwt.claim.sub', v_hr_verified::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', v_hr_verified::text, 'role', 'authenticated')::text, true);
+      insert into public.hr_private_notes (application_id, hr_user_id, note)
+        values (v_app_id, v_hr_verified, 'Strong API design; invite to screen.');
+
+      perform set_config('request.jwt.claim.sub', v_student_a::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', v_student_a::text, 'role', 'authenticated')::text, true);
+      select count(*) into v_count from public.hr_private_notes;
+      assert v_count = 0, 'RLS FAIL: Student A read HR private notes';
+
+      perform set_config('request.jwt.claim.sub', v_student_b::text, true);
+      perform set_config('request.jwt.claims', json_build_object('sub', v_student_b::text, 'role', 'authenticated')::text, true);
+      select count(*) into v_count from public.applications;
+      assert v_count = 0, 'RLS FAIL: Student B read Student A application';
+    end;
+  end if;
+
+  raise notice 'ALL PHASE 1-6 RLS & RBAC ASSERTIONS PASSED';
 end $$;
 
 rollback;
