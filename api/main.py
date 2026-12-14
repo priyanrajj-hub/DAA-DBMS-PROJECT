@@ -19,6 +19,7 @@ from api.routes import (
     institution,
     matching,
     overrides,
+    profile,
     security,
     sql_console,
 )
@@ -81,6 +82,7 @@ app.include_router(overrides.router)
 app.include_router(ai.router)
 app.include_router(auth.router)
 app.include_router(admin.router)
+app.include_router(profile.router)
 app.include_router(career.router)
 app.include_router(institution.router)
 app.include_router(security.router)

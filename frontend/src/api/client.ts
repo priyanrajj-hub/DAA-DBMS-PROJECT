@@ -487,4 +487,105 @@ export const api = {
         created_at: string;
       }[];
     }>("/api/admin/audit-log"),
+
+  // Phase 2: Student Profile & Private Resumes
+  getFullProfile: () =>
+    request<{
+      profile: {
+        id: string;
+        email: string | null;
+        role: "student" | "hr" | "admin";
+        hr_status: "none" | "pending" | "verified" | "rejected";
+        full_name: string;
+        headline: string;
+        portfolio_url: string;
+        github_url: string;
+        email_visible: boolean;
+        ai_consent: boolean;
+        ai_consent_at: string | null;
+      };
+      career_profile: {
+        user_id: string;
+        branch: string;
+        degree: string;
+        grad_year: number | null;
+        cgpa: number | null;
+        bio: string;
+        location: string;
+        linkedin_url: string;
+        open_to_hr_contact: boolean;
+      };
+      educations: {
+        id: string; institution: string; degree: string; field_of_study: string;
+        start_year: number | null; end_year: number | null; grade: string; highlights: string;
+      }[];
+      skills: { id: string; skill_name: string; proficiency: "beginner" | "intermediate" | "advanced"; source: "manual" | "resume" }[];
+      projects: { id: string; title: string; description: string; tech_stack: string[]; repo_url: string; live_url: string }[];
+      certificates: { id: string; title: string; issuer: string; issued_date: string | null; credential_url: string }[];
+      resumes: { id: string; version: number; file_name: string; mime_type: string; size_bytes: number; sha256: string; is_active: boolean; created_at: string }[];
+    }>("/api/career/profile"),
+
+  updateFullProfile: (payload: Record<string, unknown>) =>
+    request<{ status: string }>("/api/career/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  addEducation: (payload: Record<string, unknown>) =>
+    request<{ item: Record<string, unknown> }>("/api/career/profile/educations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  deleteEducation: (id: string) =>
+    request<{ status: string }>(`/api/career/profile/educations/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  addProfileSkill: (payload: { skill_name: string; proficiency: string; source?: string }) =>
+    request<{ item: Record<string, unknown> }>("/api/career/profile/skills", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  deleteProfileSkill: (id: string) =>
+    request<{ status: string }>(`/api/career/profile/skills/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  addProject: (payload: Record<string, unknown>) =>
+    request<{ item: Record<string, unknown> }>("/api/career/profile/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  deleteProject: (id: string) =>
+    request<{ status: string }>(`/api/career/profile/projects/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  addCertificate: (payload: Record<string, unknown>) =>
+    request<{ item: Record<string, unknown> }>("/api/career/profile/certificates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  deleteCertificate: (id: string) =>
+    request<{ status: string }>(`/api/career/profile/certificates/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  uploadResume: (file: File) => {
+    const fd = new FormData();
+    fd.append("resume", file);
+    return request<{ status: string; resume: Record<string, unknown>; truncated: boolean }>("/api/career/resumes", {
+      method: "POST",
+      body: fd,
+    });
+  },
+  getResumeDownloadUrl: (id: string) =>
+    request<{ url: string; file_name: string; expires_in: number }>(`/api/career/resumes/${encodeURIComponent(id)}/download`),
+  activateResume: (id: string) =>
+    request<{ status: string }>(`/api/career/resumes/${encodeURIComponent(id)}/activate`, { method: "POST" }),
+  deleteResume: (id: string) =>
+    request<{ status: string }>(`/api/career/resumes/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  deleteMyData: (confirm: string) =>
+    request<{ status: string; message: string }>("/api/career/profile/me", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm }),
+    }),
 };

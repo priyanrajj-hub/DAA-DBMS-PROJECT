@@ -137,7 +137,23 @@ begin
   select count(*) into v_count from public.career_audit_log where action = 'SET_USER_ROLE' and entity_id = v_hr_pending::text;
   assert v_count = 1, 'AUDIT FAIL: admin_set_user_role did not record audit log';
 
-  raise notice 'ALL PHASE 1 RLS & RBAC ASSERTIONS PASSED';
+  -- Phase 2 RLS checks (if migration 0002 applied)
+  if exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'resumes') then
+    perform set_config('request.jwt.claim.sub', v_student_a::text, true);
+    perform set_config('request.jwt.claims', json_build_object('sub', v_student_a::text, 'role', 'authenticated')::text, true);
+    insert into public.student_profiles (user_id, branch, degree) values (v_student_a, 'CSE', 'B.Tech');
+    insert into public.resumes (user_id, version, storage_path, file_name, mime_type, size_bytes, sha256, is_active)
+      values (v_student_a, 1, v_student_a::text || '/a.pdf', 'a.pdf', 'application/pdf', 1024, repeat('a', 64), true);
+
+    perform set_config('request.jwt.claim.sub', v_student_b::text, true);
+    perform set_config('request.jwt.claims', json_build_object('sub', v_student_b::text, 'role', 'authenticated')::text, true);
+    select count(*) into v_count from public.student_profiles where user_id = v_student_a;
+    assert v_count = 0, 'RLS FAIL: Student B read Student A student_profile';
+    select count(*) into v_count from public.resumes where user_id = v_student_a;
+    assert v_count = 0, 'RLS FAIL: Student B read Student A resumes';
+  end if;
+
+  raise notice 'ALL PHASE 1-2 RLS & RBAC ASSERTIONS PASSED';
 end $$;
 
 rollback;

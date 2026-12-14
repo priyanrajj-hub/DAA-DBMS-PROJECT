@@ -6,6 +6,7 @@ import { isSafeHttpsUrl } from "../lib/supabase";
 import { Badge, Card, EmptyState, ErrorState } from "../components/UiPrimitives";
 import { AuthPanel } from "./AuthPanel";
 import { HrConnect } from "./HrConnect";
+import { StudentProfilePage } from "./StudentProfilePage";
 
 type AnalyzeResult = {
   score: number;
@@ -22,6 +23,7 @@ type AnalyzeResult = {
 
 export function CareerPage() {
   const { session, profile, supabaseReady, serverFlags } = useAuth();
+  const [tab, setTab] = useState<"ats" | "profile" | "hr">("ats");
   const [role, setRole] = useState("software developer");
   const [file, setFile] = useState<File | null>(null);
   const [includeAi, setIncludeAi] = useState(false);
@@ -58,6 +60,33 @@ export function CareerPage() {
         />
       ) : (
         <>
+          <div role="tablist" aria-label="Career Hub sections" className="inline-flex flex-wrap rounded-lg border border-zinc-200 bg-zinc-100/80 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+            {([
+              ["ats", "Resume ATS"],
+              ["profile", "Profile & Resumes"],
+              ["hr", "HR Connect"],
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                role="tab"
+                type="button"
+                aria-selected={tab === id}
+                onClick={() => setTab(id)}
+                className={`rounded-md px-3 py-1.5 font-medium transition ${
+                  tab === id
+                    ? "bg-white text-zinc-950 shadow-2xs dark:bg-zinc-800 dark:text-white"
+                    : "text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {tab === "profile" && <StudentProfilePage />}
+          {tab === "hr" && <HrConnect />}
+          {tab === "ats" && (
+          <>
           <Card className="p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -237,8 +266,8 @@ export function CareerPage() {
               ) : null}
             </div>
           )}
-
-          <HrConnect />
+          </>
+          )}
         </>
       )}
     </div>
