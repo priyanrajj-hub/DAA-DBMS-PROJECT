@@ -653,4 +653,43 @@ export const api = {
 
   deleteRoadmap: (roadmapId: string) =>
     request<{ status: string }>(`/api/career/roadmap/${encodeURIComponent(roadmapId)}`, { method: "DELETE" }),
+
+  // Phase 5: GitHub & Portfolio Review
+  reviewGithubRepo: (url: string, includeAi = false) =>
+    request<{
+      review_type: "github" | "portfolio";
+      target_url: string;
+      score: number | null;
+      summary: Record<string, unknown>;
+      findings: { label: string; passed: boolean; fix: string }[];
+      ai_feedback: string | null;
+      saved: boolean;
+    }>("/api/career/review/github", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, include_ai: includeAi }),
+    }),
+
+  reviewPortfolioSite: (url: string, includeAi = false) =>
+    request<{
+      review_type: "github" | "portfolio";
+      target_url: string;
+      score: number | null;
+      summary: Record<string, unknown>;
+      findings: { label: string; passed: boolean; fix: string }[];
+      ai_feedback: string | null;
+      saved: boolean;
+    }>("/api/career/review/portfolio", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, include_ai: includeAi }),
+    }),
+
+  listPortfolioReviews: () =>
+    request<{
+      reviews: {
+        id: string; review_type: "github" | "portfolio"; target_url: string;
+        score: number | null; created_at: string;
+      }[];
+    }>("/api/career/reviews"),
 };

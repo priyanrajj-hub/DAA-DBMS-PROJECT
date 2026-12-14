@@ -235,7 +235,7 @@ def test_jwt_verification_algorithms_and_rejections(supabase_env):
 
     # Expired, wrong aud, wrong iss, tampered signature, unknown kid, alg=none
     bad_cases = [
-        _sign_token(supabase_env["es_priv"], "ES256", "es-kid-1", STUDENT_ID, exp_offset=-10),
+        _sign_token(supabase_env["es_priv"], "ES256", "es-kid-1", STUDENT_ID, exp_offset=-30),
         _sign_token(supabase_env["es_priv"], "ES256", "es-kid-1", STUDENT_ID, aud="anon"),
         _sign_token(supabase_env["es_priv"], "ES256", "es-kid-1", STUDENT_ID, iss="https://evil.example/auth/v1"),
         es_tok[:-4] + ("AAAA" if not es_tok.endswith("AAAA") else "BBBB"),

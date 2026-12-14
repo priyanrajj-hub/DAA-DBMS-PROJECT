@@ -150,6 +150,7 @@ def verify_supabase_jwt(token: str) -> dict[str, Any]:
                 algorithms=["HS256"],
                 audience="authenticated",
                 issuer=expected_issuer,
+                leeway=10,
                 options=decode_options,
             )
         else:
@@ -169,6 +170,7 @@ def verify_supabase_jwt(token: str) -> dict[str, Any]:
                 algorithms=[alg],
                 audience="authenticated",
                 issuer=expected_issuer,
+                leeway=10,
                 options=decode_options,
             )
     except jwt.ExpiredSignatureError as exc:
