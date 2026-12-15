@@ -242,6 +242,48 @@ def score_resume_detailed(
     else:
         total_score = round(0.36 * format_score + 0.36 * kw_score + 0.28 * impact_score)
 
+    breakdown = {
+        "format": {
+            "score": format_score,
+            "weight": 0.25 if role_score is not None else 0.36,
+            "evidence": [f"{sum(1 for c in format_checks if c['passed'])}/{len(format_checks)} ATS format checks passed"],
+        },
+        "keywords": {
+            "score": kw_score,
+            "weight": 0.25 if role_score is not None else 0.36,
+            "evidence": keywords_evidence,
+        },
+        "impact": {
+            "score": impact_score,
+            "weight": 0.20 if role_score is not None else 0.28,
+            "evidence": [
+                f"{len(strong_hits)}/{len(bullets)} bullets start with strong action verbs" if bullets else "No bulleted lines detected",
+                f"{len(quant_hits)}/{len(bullets)} bullets contain quantified metrics" if bullets else f"{len(_METRIC_RE.findall(text))} metric-like tokens in prose",
+                f"{len(weak_hits)} bullet(s) flagged for weak lead-in phrases",
+            ],
+        },
+        "role_match": {
+            "score": role_score,
+            "weight": 0.30 if role_score is not None else 0.0,
+            "evidence": role_evidence,
+        },
+    }
+
+    improvement_plan = build_improvement_plan(
+        total_score=total_score,
+        breakdown=breakdown,
+        format_checks=format_checks,
+        bullets_count=len(bullets),
+        strong_count=len(strong_hits),
+        quant_count=len(quant_hits),
+        weak_count=len(weak_hits),
+        missing_skills=final_missing,
+        jd_match=jd_match,
+        matched_top_count=sum(1 for s in top_market if s in mine),
+        total_top_count=len(top_market),
+        words=words,
+    )
+
     return {
         "total_score": total_score,
         "estimated_without_jd": estimated_without_jd,
@@ -254,32 +296,181 @@ def score_resume_detailed(
             if jobs
         ],
         "jd_match": jd_match,
-        "breakdown": {
-            "format": {
-                "score": format_score,
-                "weight": 0.25 if role_score is not None else 0.36,
-                "evidence": [f"{sum(1 for c in format_checks if c['passed'])}/{len(format_checks)} ATS format checks passed"],
-            },
-            "keywords": {
-                "score": kw_score,
-                "weight": 0.25 if role_score is not None else 0.36,
-                "evidence": keywords_evidence,
-            },
-            "impact": {
-                "score": impact_score,
-                "weight": 0.20 if role_score is not None else 0.28,
-                "evidence": [
-                    f"{len(strong_hits)}/{len(bullets)} bullets start with strong action verbs" if bullets else "No bulleted lines detected",
-                    f"{len(quant_hits)}/{len(bullets)} bullets contain quantified metrics" if bullets else f"{len(_METRIC_RE.findall(text))} metric-like tokens in prose",
-                    f"{len(weak_hits)} bullet(s) flagged for weak lead-in phrases",
-                ],
-            },
-            "role_match": {
-                "score": role_score,
-                "weight": 0.30 if role_score is not None else 0.0,
-                "evidence": role_evidence,
-            },
-        },
+        "breakdown": breakdown,
+        "improvement_plan": improvement_plan,
         "bullet_rewrites": suggest_non_fabricating_rewrites(bullets),
         "job_skills": job_skills,
+    }
+
+
+def build_improvement_plan(
+    *,
+    total_score: int,
+    breakdown: dict[str, dict[str, Any]],
+    format_checks: list[dict[str, Any]],
+    bullets_count: int,
+    strong_count: int,
+    quant_count: int,
+    weak_count: int,
+    missing_skills: list[str],
+    jd_match: dict[str, Any] | None,
+    matched_top_count: int,
+    total_top_count: int,
+    words: int,
+) -> dict[str, Any]:
+    """Compute prioritized, weight-grounded ATS improvement areas and realistic projected score."""
+    w_fmt = float(breakdown["format"]["weight"])
+    w_kw = float(breakdown["keywords"]["weight"])
+    w_imp = float(breakdown["impact"]["weight"])
+    w_role = float(breakdown["role_match"]["weight"])
+
+    items: list[dict[str, Any]] = []
+    # Track remaining headroom per component so projected score never exceeds 100 per bucket.
+    headroom = {
+        "format": max(0.0, (100 - float(breakdown["format"]["score"])) * w_fmt),
+        "keywords": max(0.0, (100 - float(breakdown["keywords"]["score"])) * w_kw),
+        "impact": max(0.0, (100 - float(breakdown["impact"]["score"])) * w_imp),
+        "role_match": max(0.0, (100 - float(breakdown["role_match"]["score"] or 0)) * w_role) if w_role > 0 else 0.0,
+    }
+
+    per_check_gain = max(1, round(w_fmt * (100.0 / max(len(format_checks), 1))))
+    high_format_labels = {"Email address", "Projects or experience", "Skills section", "Measurable results"}
+    for idx, c in enumerate(format_checks):
+        if c["passed"]:
+            continue
+        label = str(c["label"])
+        priority = "high" if label in high_format_labels else "medium"
+        template = ""
+        if label == "Measurable results":
+            template = "Reduced [metric] by [X%] / processed [N] records using [your tool]."
+        elif label == "Projects or experience":
+            template = "PROJECTS\n- Built [project] with [stack]; achieved [real result]."
+        elif label == "GitHub, LinkedIn or portfolio":
+            template = "github.com/yourhandle | linkedin.com/in/yourhandle | yoursite.dev"
+        elif label == "Length 250–900 words":
+            template = "Trim filler bullets to 1 line each." if words > 900 else "Add 2–3 technical project bullets detailing stack and verified outcomes."
+        items.append({
+            "id": f"fmt-{idx}",
+            "category": "format",
+            "priority": priority,
+            "title": f"Fix format check: {label}",
+            "evidence": str(c.get("evidence") or "Missing"),
+            "action": str(c.get("fix") or ""),
+            "template": template,
+            "estimated_gain": per_check_gain,
+        })
+
+    # Keywords & Role Match improvements
+    if jd_match is not None:
+        miss_skills = list(jd_match.get("missing_skills") or [])
+        miss_terms = list(jd_match.get("missing_terms") or [])
+        total_jd_skills = max(int(jd_match.get("jd_skill_count") or 0), 1)
+        if miss_skills:
+            sample = miss_skills[:5]
+            role_gain = round(w_role * (len(sample) / total_jd_skills) * 100)
+            kw_gain = round(w_kw * min(35, len(sample) * 7))
+            items.append({
+                "id": "role-jd-skills",
+                "category": "role_match",
+                "priority": "high",
+                "title": f"Add missing JD skills you genuinely know ({len(miss_skills)} missing)",
+                "evidence": f"Missing: {', '.join(miss_skills[:8])}",
+                "action": "Include skills you have real project experience with inside Skills and project bullets. Do not list unlearned tools — add them to your Roadmap instead.",
+                "template": f"Skills: {', '.join(sample)}",
+                "estimated_gain": max(2, role_gain + kw_gain),
+            })
+        elif miss_terms:
+            items.append({
+                "id": "kw-jd-terms",
+                "category": "keywords",
+                "priority": "medium",
+                "title": "Mirror key domain phrasing from the JD",
+                "evidence": f"Missing JD terms: {', '.join(miss_terms[:6])}",
+                "action": "Use the exact domain terminology from the posting where it accurately describes your work.",
+                "template": "",
+                "estimated_gain": max(2, round(headroom["keywords"] * 0.5)),
+            })
+    elif missing_skills and total_top_count > 0:
+        sample = missing_skills[:5]
+        est_kw = round(w_kw * (len(sample) / total_top_count) * 100)
+        est_role = round(w_role * (len(sample) / total_top_count) * 75)
+        items.append({
+            "id": "role-market-skills",
+            "category": "role_match",
+            "priority": "high" if matched_top_count < total_top_count * 0.5 else "medium",
+            "title": f"Close top market skill gaps ({len(missing_skills)} missing)",
+            "evidence": f"High-demand gaps: {', '.join(missing_skills[:6])}",
+            "action": "Build a small project or complete coursework covering the top 2–3 gaps, then sync them to your Profile and Skills section.",
+            "template": f"Target learning queue: {', '.join(sample[:3])}",
+            "estimated_gain": max(2, est_kw + est_role),
+        })
+
+    # Impact improvements (grounded in impact_raw formula)
+    if bullets_count == 0:
+        items.append({
+            "id": "imp-bullets",
+            "category": "impact",
+            "priority": "high",
+            "title": "Convert prose paragraphs into bullet points",
+            "evidence": "0 bulleted lines detected",
+            "action": "ATS scanners and HR recruiters skim 1–2 line bullets starting with action verbs.",
+            "template": "- Built [feature] using [tech], improving [verified metric].",
+            "estimated_gain": max(2, round(headroom["impact"] * 0.7)),
+        })
+    else:
+        if weak_count > 0:
+            rec_pts = min(25, weak_count * 8)
+            items.append({
+                "id": "imp-weak-verbs",
+                "category": "impact",
+                "priority": "high" if weak_count >= 2 else "medium",
+                "title": f"Replace {weak_count} weak lead-in phrase(s)",
+                "evidence": f"{weak_count} bullet(s) start with phrases like 'Responsible for' / 'Worked on' / 'Helped'",
+                "action": "Start each bullet with a concrete verb (Built, Engineered, Automated, Reduced, Deployed).",
+                "template": "Built [component] that [function] using [stack].",
+                "estimated_gain": max(1, round(rec_pts * w_imp)),
+            })
+        strong_ratio = strong_count / max(bullets_count, 1)
+        if strong_ratio < 0.6:
+            delta = 50.0 * (1.0 - min(strong_ratio / 0.6, 1.0))
+            items.append({
+                "id": "imp-strong-verbs",
+                "category": "impact",
+                "priority": "medium",
+                "title": "Lead more bullets with strong action verbs",
+                "evidence": f"Only {strong_count}/{bullets_count} bullets start with strong verbs (target ≥ 60%)",
+                "action": "Move the technical verb to the very first word of each project/experience bullet.",
+                "template": "Engineered / Optimized / Automated / Implemented …",
+                "estimated_gain": max(1, round(delta * w_imp)),
+            })
+        quant_ratio = quant_count / max(bullets_count, 1)
+        if quant_ratio < 0.4:
+            delta = 50.0 * (1.0 - min(quant_ratio / 0.4, 1.0))
+            items.append({
+                "id": "imp-metrics",
+                "category": "impact",
+                "priority": "high",
+                "title": "Quantify outcomes in more bullets",
+                "evidence": f"Only {quant_count}/{bullets_count} bullets include real metrics (target ≥ 40%)",
+                "action": "Add only verified counts (tests written, API endpoints, users, latency ms, dataset rows, % speedup).",
+                "template": "Achieved [X% faster / N tests / N users] on [scope].",
+                "estimated_gain": max(1, round(delta * w_imp)),
+            })
+
+    rank = {"high": 0, "medium": 1, "low": 2}
+    items.sort(key=lambda x: (rank.get(x["priority"], 2), -int(x["estimated_gain"])))
+
+    # Realistic capped projection across all buckets
+    max_total_headroom = round(sum(headroom.values()))
+    raw_sum = sum(int(i["estimated_gain"]) for i in items)
+    projected_gain = min(max_total_headroom, raw_sum)
+    projected_score = min(100, total_score + projected_gain)
+
+    return {
+        "current_score": total_score,
+        "projected_score": projected_score,
+        "potential_gain": max(0, projected_score - total_score),
+        "high_count": sum(1 for i in items if i["priority"] == "high"),
+        "medium_count": sum(1 for i in items if i["priority"] == "medium"),
+        "items": items[:12],
     }

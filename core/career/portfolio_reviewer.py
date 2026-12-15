@@ -361,6 +361,82 @@ def review_portfolio_url(raw_url: str) -> dict[str, Any]:
     }
 
 
+def parse_github_profile_url(raw_url: str) -> str:
+    """Extract a GitHub username from https://github.com/<username> (rejects repo paths & non-GitHub hosts)."""
+    url = (raw_url or "").strip()
+    parsed = urlparse(url)
+    if parsed.scheme.lower() != "https" or (parsed.hostname or "").lower() not in {"github.com", "www.github.com"}:
+        raise ValueError("Provide a valid https://github.com/<username> URL.")
+    parts = [p for p in parsed.path.split("/") if p]
+    if not parts or not re.match(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$", parts[0]):
+        raise ValueError("Invalid GitHub username in URL.")
+    return parts[0]
+
+
+def review_github_profile(raw_url: str) -> dict[str, Any]:
+    """Scan a public GitHub profile via the official REST API (zero scraping)."""
+    username = parse_github_profile_url(raw_url)
+    hdrs = _github_headers()
+    user_res = httpx.get(f"https://api.github.com/users/{username}", headers=hdrs, timeout=10.0)
+    if user_res.status_code == 404:
+        raise ValueError(f"GitHub user '{username}' was not found.")
+    if user_res.status_code in (403, 429):
+        raise ValueError("GitHub API rate limit reached. Try again later or configure GITHUB_TOKEN.")
+    user_res.raise_for_status()
+    u = user_res.json()
+
+    repos_res = httpx.get(
+        f"https://api.github.com/users/{username}/repos",
+        headers=hdrs,
+        params={"sort": "pushed", "per_page": 10, "type": "owner"},
+        timeout=10.0,
+    )
+    repos = repos_res.json() if repos_res.status_code == 200 and isinstance(repos_res.json(), list) else []
+    non_fork = [r for r in repos if isinstance(r, dict) and not r.get("fork")]
+    lang_counts: dict[str, int] = {}
+    total_stars = 0
+    for r in non_fork:
+        total_stars += int(r.get("stargazers_count") or 0)
+        lang = str(r.get("language") or "").strip()
+        if lang:
+            lang_counts[lang] = lang_counts.get(lang, 0) + 1
+    top_langs = [k for k, _ in sorted(lang_counts.items(), key=lambda kv: -kv[1])[:5]]
+    top_repos = [
+        {
+            "name": str(r.get("name") or ""),
+            "url": str(r.get("html_url") or ""),
+            "language": str(r.get("language") or ""),
+            "stars": int(r.get("stargazers_count") or 0),
+            "description": sanitize_untrusted_text(str(r.get("description") or ""), 160),
+            "pushed_at": r.get("pushed_at"),
+        }
+        for r in sorted(non_fork, key=lambda x: int(x.get("stargazers_count") or 0), reverse=True)[:4]
+    ]
+    has_bio = bool((u.get("bio") or "").strip())
+    has_repos = int(u.get("public_repos") or 0) >= 3
+    has_recent = bool(non_fork)
+    has_desc_ratio = sum(1 for r in non_fork if (r.get("description") or "").strip()) >= min(2, len(non_fork))
+    checks = [
+        {"label": "Public repositories (3+)", "passed": has_repos, "fix": "Publish at least 3 complete, documented projects."},
+        {"label": "Profile bio present", "passed": has_bio, "fix": "Add a concise bio mentioning target role and stack."},
+        {"label": "Original non-fork repos", "passed": has_recent, "fix": "Pin original projects instead of only forks."},
+        {"label": "Repo descriptions", "passed": has_desc_ratio and len(non_fork) > 0, "fix": "Add clear 1-line descriptions to your top repositories."},
+    ]
+    score = round(100 * sum(1 for c in checks if c["passed"]) / len(checks))
+    return {
+        "username": str(u.get("login") or username),
+        "profile_url": f"https://github.com/{u.get('login') or username}",
+        "public_repos": int(u.get("public_repos") or 0),
+        "followers": int(u.get("followers") or 0),
+        "total_stars": total_stars,
+        "top_languages": top_langs,
+        "top_repos": top_repos,
+        "score": score,
+        "findings": checks,
+        "source": "GitHub public REST API",
+    }
+
+
 def optional_ai_portfolio_feedback(review: dict[str, Any], ai_consent: bool) -> str | None:
     if not ai_consent:
         return None

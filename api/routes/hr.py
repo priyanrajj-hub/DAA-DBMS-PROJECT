@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from core.auth import AuthUser, get_current_user, require_roles
 from core.career.applicant_ranker import DECISION_POLICY, rank_applicant
+from core.career.candidate_scan import run_live_candidate_scan
 from core.career.notifications import create_notification
 from core.rate_limit import enforce_rate_limit
 from core.security import sanitize_csv_cell
@@ -323,7 +324,7 @@ def hr_get_opted_in_candidate_profile(
     if app_row["status"] == "withdrawn":
         raise HTTPException(status_code=403, detail="Student withdrew this application.")
 
-    sp = rest_request("GET", "student_profiles", access_token=user.access_token, params={"user_id": f"eq.{sid}", "select": "branch,degree,grad_year,cgpa,bio,location,linkedin_url,instagram_url,leetcode_username,leetcode_stats_json,contact_email"}) or []
+    sp = rest_request("GET", "student_profiles", access_token=user.access_token, params={"user_id": f"eq.{sid}", "select": "branch,degree,grad_year,cgpa,bio,location,linkedin_url,instagram_url,leetcode_username,leetcode_stats_json,contact_email,contact_phone"}) or []
     base_p = rest_request("GET", "profiles", access_token=user.access_token, params={"id": f"eq.{sid}", "select": "github_url,portfolio_url"}) or []
     skills = rest_request("GET", "student_skills", access_token=user.access_token, params={"user_id": f"eq.{sid}", "select": "skill_name,proficiency"}) or []
     projects = rest_request("GET", "student_projects", access_token=user.access_token, params={"user_id": f"eq.{sid}", "select": "title,description,tech_stack,repo_url,live_url"}) or []
@@ -345,6 +346,7 @@ def hr_get_opted_in_candidate_profile(
     lc_user = str(sp_row.get("leetcode_username") or "")
     connected_accounts = {
         "contact_email": str(sp_row.get("contact_email") or ""),
+        "contact_phone": str(sp_row.get("contact_phone") or ""),
         "linkedin_url": str(sp_row.get("linkedin_url") or ""),
         "instagram_url": str(sp_row.get("instagram_url") or ""),
         "leetcode_username": lc_user,
@@ -377,6 +379,126 @@ def hr_get_opted_in_candidate_profile(
         "resume_file_name": resume_name,
         "decision_policy": DECISION_POLICY,
     }
+
+
+@router.post("/hr/applications/{app_id}/scan")
+def hr_live_scan_candidate(
+    app_id: uuid.UUID,
+    user: AuthUser = Depends(require_roles("hr", "admin", require_verified_hr=True)),
+):
+    """Run a live, compliant multi-signal scan (Resume ATS vs JD, GitHub, Portfolio, LeetCode, LinkedIn URL check)."""
+    enforce_rate_limit(f"user:{user.user_id}", "hr_candidate_scan", limit=15, window_seconds=3600)
+    apps = rest_request(
+        "GET",
+        "applications",
+        access_token=user.access_token,
+        params={
+            "id": f"eq.{app_id}",
+            "select": "id,student_id,resume_id,status,job_postings(id,title,company_name,description,required_skills)",
+        },
+    ) or []
+    if not apps:
+        raise HTTPException(status_code=404, detail="Application not found.")
+    app_row = apps[0]
+    if app_row["status"] == "withdrawn":
+        raise HTTPException(status_code=403, detail="Student withdrew this application.")
+    sid = app_row["student_id"]
+    job = app_row.get("job_postings") or {}
+
+    sp = rest_request(
+        "GET",
+        "student_profiles",
+        access_token=user.access_token,
+        params={"user_id": f"eq.{sid}", "select": "linkedin_url,instagram_url,leetcode_username,contact_email,contact_phone"},
+    ) or []
+    base_p = rest_request(
+        "GET",
+        "profiles",
+        access_token=user.access_token,
+        params={"id": f"eq.{sid}", "select": "github_url,portfolio_url"},
+    ) or []
+    projects = rest_request(
+        "GET",
+        "student_projects",
+        access_token=user.access_token,
+        params={"user_id": f"eq.{sid}", "select": "title,repo_url,live_url"},
+    ) or []
+
+    resume_text = ""
+    if app_row.get("resume_id"):
+        r_rows = rest_request(
+            "GET",
+            "resumes",
+            access_token=user.access_token,
+            params={"id": f"eq.{app_row['resume_id']}", "select": "extracted_text_redacted"},
+        ) or []
+        if r_rows:
+            resume_text = str(r_rows[0].get("extracted_text_redacted") or "")
+
+    sp_row = sp[0] if sp else {}
+    bp_row = base_p[0] if base_p else {}
+    connected_accounts = {
+        "contact_email": str(sp_row.get("contact_email") or ""),
+        "contact_phone": str(sp_row.get("contact_phone") or ""),
+        "linkedin_url": str(sp_row.get("linkedin_url") or ""),
+        "instagram_url": str(sp_row.get("instagram_url") or ""),
+        "leetcode_username": str(sp_row.get("leetcode_username") or ""),
+        "github_url": str(bp_row.get("github_url") or ""),
+        "portfolio_url": str(bp_row.get("portfolio_url") or ""),
+    }
+    return run_live_candidate_scan(
+        job=job,
+        connected_accounts=connected_accounts,
+        resume_text=resume_text,
+        projects=projects,
+    )
+
+
+class CallNotifyBody(BaseModel):
+    mode: str = Field("webrtc", pattern="^(webrtc|jitsi)$")
+    jitsi_url: str = Field("", max_length=250)
+
+
+@router.post("/hr/applications/{app_id}/call-notify")
+def hr_notify_candidate_call(
+    app_id: uuid.UUID,
+    payload: CallNotifyBody,
+    user: AuthUser = Depends(require_roles("hr", "admin", require_verified_hr=True)),
+):
+    """Notify an opted-in candidate that HR initiated a live video call (also drops Jitsi fallback in chat)."""
+    enforce_rate_limit(f"user:{user.user_id}", "hr_call_notify", limit=30, window_seconds=3600)
+    apps = rest_request(
+        "GET",
+        "applications",
+        access_token=user.access_token,
+        params={"id": f"eq.{app_id}", "select": "id,student_id,status,job_postings(title,company_name)"},
+    ) or []
+    if not apps:
+        raise HTTPException(status_code=404, detail="Application not found.")
+    if apps[0]["status"] == "withdrawn":
+        raise HTTPException(status_code=403, detail="Student withdrew this application.")
+    sid = str(apps[0]["student_id"])
+    job_title = (apps[0].get("job_postings") or {}).get("title") or "your application"
+    if payload.jitsi_url and not payload.jitsi_url.startswith("https://meet.jit.si/"):
+        raise HTTPException(status_code=400, detail="Fallback video URL must use https://meet.jit.si/.")
+    notified = create_notification(
+        user_id=sid,
+        kind="incoming_call",
+        title=f"HR started a video call for {job_title}",
+        body="Open Career Hub → HR Connect to join the live call or use the Jitsi link." if payload.mode == "webrtc" else payload.jitsi_url,
+        link_page="career",
+    )
+    if payload.mode == "jitsi" and payload.jitsi_url:
+        try:
+            rest_request(
+                "POST",
+                "messages",
+                access_token=user.access_token,
+                json_body={"sender": user.user_id, "recipient": sid, "body": payload.jitsi_url},
+            )
+        except HTTPException:
+            pass
+    return {"notified": notified, "student_id": sid}
 
 
 @router.get("/hr/jobs/{job_id}/applicants/csv")

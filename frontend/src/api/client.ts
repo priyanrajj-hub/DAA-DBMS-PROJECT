@@ -491,6 +491,23 @@ export const api = {
       attribution: { source: string; url: string };
       file_meta?: { file_name: string; ext: string; size_bytes: number; page_count: number; truncated: boolean };
       breakdown?: Record<string, { score: number | null; weight: number; evidence: string[] }>;
+      improvement_plan?: {
+        current_score: number;
+        projected_score: number;
+        potential_gain: number;
+        high_count: number;
+        medium_count: number;
+        items: {
+          id: string;
+          category: "format" | "keywords" | "impact" | "role_match";
+          priority: "high" | "medium" | "low";
+          title: string;
+          evidence: string;
+          action: string;
+          template: string;
+          estimated_gain: number;
+        }[];
+      };
       checks: { label: string; passed: boolean; fix: string; evidence?: string }[];
       have: string[];
       gaps: { skill: string; percent: number; count?: number; sample_size?: number }[];
@@ -583,6 +600,7 @@ export const api = {
         instagram_url: string;
         leetcode_username: string;
         contact_email: string;
+        contact_phone: string;
         leetcode_stats_json: {
           username: string;
           profile_url: string;
@@ -952,6 +970,7 @@ export const api = {
       career_profile: { branch?: string; degree?: string; grad_year?: number | null; cgpa?: number | null; bio?: string; location?: string };
       connected_accounts: {
         contact_email: string;
+        contact_phone: string;
         linkedin_url: string;
         instagram_url: string;
         leetcode_username: string;
@@ -1112,6 +1131,105 @@ export const api = {
         body: JSON.stringify({ answers }),
       }
     ),
+
+  // Phase 11: LinkedIn PDF/text audit (zero scraping), HR Live Candidate Scan, and Call Notify
+  auditLinkedinProfile: (params: {
+    role: string;
+    linkedinUrl?: string;
+    profileText?: string;
+    profilePdf?: File | null;
+  }) => {
+    const fd = new FormData();
+    fd.append("role", params.role);
+    if (params.linkedinUrl?.trim()) fd.append("linkedin_url", params.linkedinUrl.trim());
+    if (params.profileText?.trim()) fd.append("profile_text", params.profileText.trim());
+    if (params.profilePdf) fd.append("profile_pdf", params.profilePdf);
+    return request<{
+      score: number;
+      is_estimate: boolean;
+      source_mode: string;
+      disclaimer: string;
+      url_check: { status: string; url: string; slug: string; is_custom_slug: boolean; note: string; improvement_tips: string[] };
+      word_count: number;
+      skills_found: string[];
+      missing_keywords: string[];
+      checks: { label: string; passed: boolean; fix: string }[];
+      improvement_areas: { priority: string; title: string; action: string }[];
+    }>("/api/career/linkedin/audit", { method: "POST", body: fd });
+  },
+
+  hrLiveScanCandidate: (appId: string) =>
+    request<{
+      scanned_at: string;
+      is_estimate: boolean;
+      decision_policy: string;
+      overall_estimate: number | null;
+      signals_active: number;
+      signals_total: number;
+      resume: {
+        status: string;
+        score: number | null;
+        note?: string;
+        breakdown?: Record<string, { score: number | null; weight: number; evidence: string[] }>;
+        matched_skills?: string[];
+        missing_skills?: string[];
+        improvement_plan?: {
+          current_score: number;
+          projected_score: number;
+          potential_gain: number;
+          high_count: number;
+          medium_count: number;
+          items: { id: string; category: string; priority: string; title: string; evidence: string; action: string; template: string; estimated_gain: number }[];
+        };
+      };
+      linkedin: { status: string; url: string; slug: string; is_custom_slug: boolean; note: string; improvement_tips: string[] };
+      github: {
+        status: string;
+        score: number | null;
+        profile_url?: string;
+        target_url?: string;
+        username?: string;
+        public_repos?: number;
+        followers?: number;
+        total_stars?: number;
+        top_languages?: string[];
+        top_repos?: { name: string; url: string; language: string; stars: number; description: string }[];
+        findings?: { label: string; passed: boolean; fix: string }[];
+        summary?: Record<string, unknown>;
+        error?: string;
+        note?: string;
+      };
+      portfolio: {
+        status: string;
+        score: number | null;
+        target_url?: string;
+        findings?: { label: string; passed: boolean; fix: string }[];
+        summary?: { scores?: Record<string, number | null>; broken_links?: { url: string; status: string | number; reason: string }[]; psi_note?: string | null; html_error?: string | null };
+        error?: string;
+        note?: string;
+      };
+      leetcode: {
+        status: string;
+        stats?: {
+          username: string; profile_url: string; total_solved: number;
+          easy: number; medium: number; hard: number; ranking: number | null;
+          contest_rating: number | null; contest_attended: number;
+          languages: { language: string; solved: number }[];
+          recent_accepted: { title: string; url: string; timestamp: string | null }[];
+          source: string; fetched_at: string; cached?: boolean;
+        };
+        error?: string;
+        note?: string;
+      };
+      improvement_areas: { source: string; priority: string; issue: string; detail: string }[];
+    }>(`/api/hr/applications/${encodeURIComponent(appId)}/scan`, { method: "POST" }),
+
+  hrNotifyCandidateCall: (appId: string, mode: "webrtc" | "jitsi", jitsiUrl = "") =>
+    request<{ notified: boolean; student_id: string }>(`/api/hr/applications/${encodeURIComponent(appId)}/call-notify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode, jitsi_url: jitsiUrl }),
+    }),
 
   hrExportApplicantsCsv: async (jobId: string, status = "") => {
     const supaToken = supabaseTokenGetter ? supabaseTokenGetter() : null;

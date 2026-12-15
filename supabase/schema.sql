@@ -13,3 +13,4 @@
 \i migrations/0009_harden_rpc_grants.sql
 \i migrations/0010_rls_perf_and_fk_indexes.sql
 \i migrations/0011_socials_and_assessments.sql
+\i migrations/0012_contact_phone.sql
