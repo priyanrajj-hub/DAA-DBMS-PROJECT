@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from core.auth import AuthUser, get_current_user
+from core.career.candidate_scan import normalize_contact_phone
 from core.career.leetcode import (
     normalize_contact_email,
     normalize_instagram_url,
@@ -58,6 +59,7 @@ class ProfileUpdateBody(BaseModel):
     instagram_url: str = Field("", max_length=300)
     leetcode_username: str = Field("", max_length=160)
     contact_email: str = Field("", max_length=160)
+    contact_phone: str = Field("", max_length=30)
     open_to_hr_contact: bool = False
 
 
@@ -132,6 +134,7 @@ def get_full_profile(user: AuthUser = Depends(get_current_user)):
             "instagram_url": "",
             "leetcode_username": "",
             "contact_email": "",
+            "contact_phone": "",
             "leetcode_stats_json": None,
             "open_to_hr_contact": False,
         },
@@ -154,6 +157,7 @@ def update_full_profile(payload: ProfileUpdateBody, user: AuthUser = Depends(get
         instagram_url = normalize_instagram_url(payload.instagram_url)
         leetcode_username = normalize_leetcode_username(payload.leetcode_username)
         contact_email = normalize_contact_email(payload.contact_email)
+        contact_phone = normalize_contact_phone(payload.contact_phone)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -190,6 +194,7 @@ def update_full_profile(payload: ProfileUpdateBody, user: AuthUser = Depends(get
             "instagram_url": instagram_url,
             "leetcode_username": leetcode_username,
             "contact_email": contact_email,
+            "contact_phone": contact_phone,
             "open_to_hr_contact": payload.open_to_hr_contact,
         },
         prefer="resolution=merge-duplicates,return=representation",

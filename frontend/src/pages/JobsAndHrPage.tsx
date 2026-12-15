@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Briefcase, CheckCircle2, ClipboardCheck, Code2, Copy, Download, ExternalLink, FileText, Mail, Plus, RefreshCw, ShieldCheck, UserCheck } from "lucide-react";
+import { Briefcase, CheckCircle2, ClipboardCheck, Code2, Copy, Download, ExternalLink, FileText, Globe, Mail, Phone, PhoneCall, Plus, RefreshCw, ShieldCheck, ScanSearch, UserCheck, Video } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
 import { isSafeHttpsUrl } from "../lib/supabase";
 import { useToast } from "../components/Toast";
 import { Badge, Card, EmptyState, ErrorState, LoadingState } from "../components/UiPrimitives";
+import { VideoCallModal } from "../components/VideoCallModal";
 
 type OpenJob = Awaited<ReturnType<typeof api.listOpenJobs>>["jobs"][number];
 type MyApp = Awaited<ReturnType<typeof api.listMyApplications>>["applications"][number];
@@ -16,7 +17,7 @@ const STATUS_OPTIONS = ["applied", "reviewing", "shortlisted", "interview", "off
 const JOB_STATUS_OPTIONS = ["open", "draft", "closed"] as const;
 
 export function JobsAndHrPage() {
-  const { profile } = useAuth();
+  const { session, profile } = useAuth();
   const { pushToast } = useToast();
   const isVerifiedHr = profile?.role === "admin" || (profile?.role === "hr" && profile?.hr_status === "verified");
   const [subTab, setSubTab] = useState<"board" | "hr">(isVerifiedHr ? "hr" : "board");
@@ -38,6 +39,9 @@ export function JobsAndHrPage() {
   const [emailDrafts, setEmailDrafts] = useState<Record<string, { subject: string; body: string }>>({});
   const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
   const [emailResultByApp, setEmailResultByApp] = useState<Record<string, { email_sent: boolean; provider_status: string; mailto_url: string | null }>>({});
+  const [scanByApp, setScanByApp] = useState<Record<string, Awaited<ReturnType<typeof api.hrLiveScanCandidate>>>>({});
+  const [scanningId, setScanningId] = useState<string | null>(null);
+  const [activeCall, setActiveCall] = useState<{ appId: string; roomKey: string; peerName: string; jitsiUrl: string } | null>(null);
   const [statusFilter, setStatusFilter] = useState("");
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [jobDraft, setJobDraft] = useState({ company_name: profile?.company_name || "", title: "", description: "", location: "Remote", work_mode: "remote", salary_range: "", required_skills: "", min_cgpa: "" });
@@ -397,8 +401,64 @@ export function JobsAndHrPage() {
                             return (
                               <div className="rounded-lg border border-zinc-200 bg-white p-2.5 space-y-2 dark:border-zinc-800 dark:bg-zinc-950/60">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">Connected Accounts</span>
+                                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">Connected Accounts &amp; Direct Call</span>
                                   <div className="flex flex-wrap items-center gap-1.5">
+                                    {ca.contact_phone && (
+                                      <a
+                                        href={`tel:${ca.contact_phone.replace(/[^\d+]/g, "")}`}
+                                        className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                      >
+                                        <Phone className="h-2.5 w-2.5" /> Call {ca.contact_phone}
+                                      </a>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const selfId = session?.user.id || "";
+                                        const jitsiUrl = `https://meet.jit.si/allociq-${a.id.slice(0, 8)}-${crypto.randomUUID().slice(0, 8)}`;
+                                        const roomKey = `${selfId}-${cp.student_id}-${a.id.slice(0, 6)}`;
+                                        setActiveCall({ appId: a.id, roomKey, peerName: `Candidate ${cp.candidate_ref}`, jitsiUrl });
+                                        void api.hrNotifyCandidateCall(a.id, "webrtc", jitsiUrl)
+                                          .then(() => pushToast("success", "Calling Candidate", "In-app video call opened and candidate notified."))
+                                          .catch(() => pushToast("info", "Call Opened", "Room opened. Use Jitsi fallback if candidate isn't online."));
+                                      }}
+                                      className="inline-flex items-center gap-1 rounded bg-zinc-900 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+                                    >
+                                      <Video className="h-2.5 w-2.5" /> Video Call
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const jitsiUrl = `https://meet.jit.si/allociq-${a.id.slice(0, 8)}-${crypto.randomUUID().slice(0, 8)}`;
+                                        void api.hrNotifyCandidateCall(a.id, "jitsi", jitsiUrl)
+                                          .then(() => {
+                                            pushToast("success", "Jitsi Link Sent", "Video call link sent to candidate chat and notifications.");
+                                            window.open(jitsiUrl, "_blank", "noopener,noreferrer");
+                                          })
+                                          .catch((err) => pushToast("error", "Call Link Failed", err instanceof Error ? err.message : "Could not send link."));
+                                      }}
+                                      className="inline-flex items-center gap-1 rounded border border-zinc-300 px-2 py-0.5 text-[10px] font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                                    >
+                                      <PhoneCall className="h-2.5 w-2.5" /> Jitsi Call
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={scanningId === a.id}
+                                      onClick={() => {
+                                        setScanningId(a.id);
+                                        void api.hrLiveScanCandidate(a.id)
+                                          .then((res) => {
+                                            setScanByApp((prev) => ({ ...prev, [a.id]: res }));
+                                            pushToast("success", "Live Scan Complete", `Checked ${res.signals_active}/${res.signals_total} signals.`);
+                                          })
+                                          .catch((err) => pushToast("error", "Scan Failed", err instanceof Error ? err.message : "Could not scan candidate."))
+                                          .finally(() => setScanningId(null));
+                                      }}
+                                      className="inline-flex items-center gap-1 rounded border border-sky-300 bg-sky-50 px-2 py-0.5 text-[10px] font-medium text-sky-800 hover:bg-sky-100 disabled:opacity-50 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300"
+                                    >
+                                      <ScanSearch className={`h-2.5 w-2.5 ${scanningId === a.id ? "animate-pulse" : ""}`} />
+                                      {scanningId === a.id ? "Scanning…" : "Live Scan"}
+                                    </button>
                                     {ca.contact_email && (
                                       <button
                                         type="button"
@@ -530,6 +590,88 @@ export function JobsAndHrPage() {
                                     </div>
                                   </div>
                                 )}
+                                {scanByApp[a.id] && (() => {
+                                  const sc = scanByApp[a.id];
+                                  return (
+                                    <div className="space-y-2.5 rounded-lg border border-sky-200 bg-sky-50/40 p-2.5 text-[10px] dark:border-sky-900/60 dark:bg-sky-950/20">
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                                          Live Multi-Signal Scan ({sc.signals_active}/{sc.signals_total} signals active)
+                                        </span>
+                                        <div className="flex items-center gap-1.5">
+                                          {sc.overall_estimate !== null && (
+                                            <Badge tone={sc.overall_estimate >= 70 ? "emerald" : "amber"}>
+                                              Composite Estimate: {sc.overall_estimate}/100
+                                            </Badge>
+                                          )}
+                                          <Badge tone="slate">Advisory only</Badge>
+                                        </div>
+                                      </div>
+                                      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                                        <div className="rounded border border-zinc-200 bg-white p-2 space-y-1 dark:border-zinc-800 dark:bg-zinc-950">
+                                          <p className="font-semibold">Resume ATS vs Job</p>
+                                          {sc.resume.status === "scanned" ? (
+                                            <>
+                                              <p className="text-zinc-700 dark:text-zinc-300">Score: <strong>{sc.resume.score}/100</strong></p>
+                                              <p className="text-zinc-500">Matched: {(sc.resume.matched_skills ?? []).slice(0, 5).join(", ") || "none"}</p>
+                                              {(sc.resume.missing_skills ?? []).length > 0 && (
+                                                <p className="text-amber-700 dark:text-amber-400">Missing: {(sc.resume.missing_skills ?? []).slice(0, 5).join(", ")}</p>
+                                              )}
+                                            </>
+                                          ) : <p className="text-zinc-500">{sc.resume.note || "Unavailable"}</p>}
+                                        </div>
+                                        <div className="rounded border border-zinc-200 bg-white p-2 space-y-1 dark:border-zinc-800 dark:bg-zinc-950">
+                                          <p className="font-semibold">GitHub Live</p>
+                                          {sc.github.status === "scanned_profile" ? (
+                                            <>
+                                              <p>Score: <strong>{sc.github.score}/100</strong> · {sc.github.public_repos} repos · ★ {sc.github.total_stars}</p>
+                                              <p className="text-zinc-500">Langs: {(sc.github.top_languages ?? []).join(", ") || "—"}</p>
+                                            </>
+                                          ) : sc.github.status === "scanned_repo" ? (
+                                            <p>Repo score: <strong>{sc.github.score}/100</strong> · {String(sc.github.summary?.repo ?? "")}</p>
+                                          ) : <p className="text-zinc-500">{sc.github.error || sc.github.note || "Not linked"}</p>}
+                                        </div>
+                                        <div className="rounded border border-zinc-200 bg-white p-2 space-y-1 dark:border-zinc-800 dark:bg-zinc-950">
+                                          <p className="flex items-center gap-1 font-semibold"><Globe className="h-3 w-3" /> Portfolio Live</p>
+                                          {sc.portfolio.status === "scanned" ? (
+                                            <>
+                                              <p>Score: <strong>{sc.portfolio.score ?? "N/A"}</strong> · Broken links: {sc.portfolio.summary?.broken_links?.length ?? 0}</p>
+                                              {sc.portfolio.summary?.scores && (
+                                                <p className="text-zinc-500">
+                                                  Perf {sc.portfolio.summary.scores.performance ?? "—"} · A11y {sc.portfolio.summary.scores.accessibility ?? "—"} · SEO {sc.portfolio.summary.scores.seo ?? "—"}
+                                                </p>
+                                              )}
+                                            </>
+                                          ) : <p className="text-zinc-500">{sc.portfolio.error || sc.portfolio.note || "Not linked"}</p>}
+                                        </div>
+                                        <div className="rounded border border-zinc-200 bg-white p-2 space-y-1 dark:border-zinc-800 dark:bg-zinc-950">
+                                          <p className="font-semibold">LeetCode Live</p>
+                                          {sc.leetcode.status === "scanned" && sc.leetcode.stats ? (
+                                            <p>{sc.leetcode.stats.total_solved} solved (E {sc.leetcode.stats.easy} · M {sc.leetcode.stats.medium} · H {sc.leetcode.stats.hard}){sc.leetcode.stats.ranking != null ? ` · #${sc.leetcode.stats.ranking.toLocaleString()}` : ""}</p>
+                                          ) : <p className="text-zinc-500">{sc.leetcode.error || sc.leetcode.note || "Not linked"}</p>}
+                                        </div>
+                                        <div className="rounded border border-zinc-200 bg-white p-2 space-y-1 sm:col-span-2 dark:border-zinc-800 dark:bg-zinc-950">
+                                          <p className="font-semibold">LinkedIn Check (Zero Scraping)</p>
+                                          <p className="text-zinc-600 dark:text-zinc-400">{sc.linkedin.note}</p>
+                                        </div>
+                                      </div>
+                                      {sc.improvement_areas.length > 0 && (
+                                        <div className="space-y-1 border-t border-sky-200/70 pt-2 dark:border-sky-900/50">
+                                          <p className="font-semibold">Improvement Areas &amp; Interview Probes</p>
+                                          <ul className="space-y-1">
+                                            {sc.improvement_areas.slice(0, 6).map((ia, idx) => (
+                                              <li key={`${ia.source}-${idx}`} className="flex items-start gap-1.5">
+                                                <Badge tone={ia.priority === "high" ? "rose" : ia.priority === "medium" ? "amber" : "slate"}>{ia.source}</Badge>
+                                                <span><strong>{ia.issue}:</strong> {ia.detail}</span>
+                                              </li>
+                                            ))}
+                                          </ul>
+                                        </div>
+                                      )}
+                                      <p className="text-[9px] text-zinc-500">{sc.decision_policy}</p>
+                                    </div>
+                                  );
+                                })()}
                                 {hrAssessments.length > 0 && (
                                   <div className="flex flex-wrap items-center gap-1.5 border-t border-zinc-200 pt-2 dark:border-zinc-800">
                                     <ClipboardCheck className="h-3.5 w-3.5 text-zinc-500" />
@@ -635,6 +777,19 @@ export function JobsAndHrPage() {
             )}
           </Card>
         </div>
+      )}
+      {activeCall && session?.user.id && (
+        <VideoCallModal
+          open
+          roomKey={activeCall.roomKey}
+          selfId={session.user.id}
+          peerName={activeCall.peerName}
+          onClose={() => setActiveCall(null)}
+          onFallbackJitsi={() => {
+            window.open(activeCall.jitsiUrl, "_blank", "noopener,noreferrer");
+            void api.hrNotifyCandidateCall(activeCall.appId, "jitsi", activeCall.jitsiUrl).catch(() => undefined);
+          }}
+        />
       )}
     </div>
   );

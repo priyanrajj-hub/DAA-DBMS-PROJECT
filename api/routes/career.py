@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 
 from core.auth import AuthUser, get_current_user
 from core.career.ats_scorer import find_skills, score_resume_detailed
+from core.career.candidate_scan import audit_linkedin_export
 from core.career.market_data import ATTRIBUTIONS, fetch_remotive_jobs
 from core.career.resume_parser import MAX_RESUME_BYTES, parse_resume_bytes, redact_pii
 from core.config import GEMINI_CHAT_MODEL, get_supabase_anon_key, get_supabase_url
@@ -225,6 +226,7 @@ def analyze(
         "attribution": {"source": "Remotive", "url": "https://remotive.com"},
         "file_meta": file_meta,
         "breakdown": scored["breakdown"],
+        "improvement_plan": scored["improvement_plan"],
         "checks": scored["checks"],
         "have": scored["have"],
         "gaps": scored["gaps"],
@@ -253,3 +255,36 @@ def get_ats_history(user: AuthUser = Depends(get_current_user)):
         },
     ) or []
     return {"history": rows}
+
+
+@router.post("/linkedin/audit")
+def audit_linkedin_profile(
+    role: str = Form("software developer", max_length=60),
+    linkedin_url: str = Form("", max_length=300),
+    profile_text: str = Form("", max_length=12000),
+    profile_pdf: UploadFile | None = File(None),
+    user: AuthUser = Depends(get_current_user),
+):
+    """Audit a student's official LinkedIn 'Save to PDF' export or pasted text (zero scraping)."""
+    enforce_rate_limit(f"user:{user.user_id}", "linkedin_audit", limit=15, window_seconds=3600)
+    text = (profile_text or "").strip()
+    if profile_pdf is not None:
+        raw = profile_pdf.file.read(MAX_RESUME_BYTES + 1)
+        try:
+            parsed = parse_resume_bytes(raw, profile_pdf.filename)
+            text = parsed.text
+        except ValueError as exc:
+            status = 413 if "2 MB" in str(exc) else 400
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
+    if len(text.strip()) < 40:
+        raise HTTPException(
+            status_code=400,
+            detail="Upload your LinkedIn 'Save to PDF' export or paste at least 40 characters of profile text.",
+        )
+
+    clean_role = role.strip().lower() or "software developer"
+    try:
+        jobs = live_jobs(clean_role)
+    except (httpx.HTTPError, ValueError):
+        jobs = []
+    return audit_linkedin_export(text, role=clean_role, linkedin_url=linkedin_url, jobs=jobs)

@@ -96,6 +96,7 @@ export function StudentProfilePage({
     instagram_url: "",
     leetcode_username: "",
     contact_email: "",
+    contact_phone: "",
     open_to_hr_contact: false,
   });
   const [leetcodeStats, setLeetcodeStats] = useState<
@@ -143,6 +144,7 @@ export function StudentProfilePage({
         instagram_url: cp.instagram_url || "",
         leetcode_username: cp.leetcode_username || "",
         contact_email: cp.contact_email || "",
+        contact_phone: cp.contact_phone || "",
         open_to_hr_contact: Boolean(cp.open_to_hr_contact),
       });
       setSavedLeetcodeUsername(cp.leetcode_username || "");
@@ -186,6 +188,7 @@ export function StudentProfilePage({
         instagram_url: form.instagram_url,
         leetcode_username: form.leetcode_username,
         contact_email: form.contact_email,
+        contact_phone: form.contact_phone,
         open_to_hr_contact: form.open_to_hr_contact,
       });
       await Promise.all([refreshProfile(), load()]);
@@ -223,6 +226,7 @@ export function StudentProfilePage({
           instagram_url: form.instagram_url,
           leetcode_username: trimmed,
           contact_email: form.contact_email,
+          contact_phone: form.contact_phone,
           open_to_hr_contact: form.open_to_hr_contact,
         });
         setSavedLeetcodeUsername(trimmed);
@@ -358,7 +362,7 @@ export function StudentProfilePage({
                 Shared only with verified HR when you apply or opt in. LinkedIn &amp; Instagram use validated profile links (zero scraping); LeetCode pulls live stats via public GraphQL.
               </p>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="space-y-1 text-xs">
                 <span className="text-zinc-500 dark:text-zinc-400">Contact Email (for HR)</span>
                 <input
@@ -368,6 +372,17 @@ export function StudentProfilePage({
                   value={form.contact_email}
                   placeholder="you@domain.com"
                   onChange={(e) => setForm({ ...form, contact_email: e.target.value })}
+                />
+              </label>
+              <label className="space-y-1 text-xs">
+                <span className="text-zinc-500 dark:text-zinc-400">Phone (optional, for HR call)</span>
+                <input
+                  className={inputCls}
+                  type="tel"
+                  maxLength={25}
+                  value={form.contact_phone}
+                  placeholder="+91 98765 43210"
+                  onChange={(e) => setForm({ ...form, contact_phone: e.target.value })}
                 />
               </label>
               <label className="space-y-1 text-xs">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, Suspense, lazy } from "react";
-import { AlertTriangle, CheckCircle2, ExternalLink, FileUp, Sparkles, TrendingUp, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, ExternalLink, FileUp, Linkedin, Sparkles, Target, TrendingUp, XCircle } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
@@ -56,6 +56,11 @@ export function CareerPage() {
   const [publicJobsError, setPublicJobsError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [liUrl, setLiUrl] = useState("");
+  const [liText, setLiText] = useState("");
+  const [liPdf, setLiPdf] = useState<File | null>(null);
+  const [liBusy, setLiBusy] = useState(false);
+  const [liResult, setLiResult] = useState<Awaited<ReturnType<typeof api.auditLinkedinProfile>> | null>(null);
 
   const loadHistory = useCallback(async () => {
     if (!session) {
@@ -124,6 +129,28 @@ export function CareerPage() {
       setError(e instanceof Error ? e.message : "Analysis failed. Try again.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function runLinkedinAudit() {
+    if (!liPdf && liText.trim().length < 40) {
+      pushToast("error", "Add LinkedIn Export", "Upload your LinkedIn 'Save to PDF' export or paste at least 40 chars of profile text.");
+      return;
+    }
+    setLiBusy(true);
+    try {
+      const res = await api.auditLinkedinProfile({
+        role,
+        linkedinUrl: liUrl,
+        profileText: liPdf ? "" : liText,
+        profilePdf: liPdf,
+      });
+      setLiResult(res);
+      pushToast("success", "LinkedIn Audited", `Estimated profile strength: ${res.score}/100 (zero scraping).`);
+    } catch (e) {
+      pushToast("error", "Audit Failed", e instanceof Error ? e.message : "Could not audit LinkedIn export.");
+    } finally {
+      setLiBusy(false);
     }
   }
 
@@ -469,6 +496,70 @@ export function CareerPage() {
                       </div>
                     </Card>
 
+                    {result.improvement_plan && result.improvement_plan.items.length > 0 && (
+                      <Card className="p-4 sm:p-5 space-y-3 md:col-span-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="space-y-0.5">
+                            <h3 className="flex items-center gap-1.5 text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                              <Target className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                              ATS Score Improvement Areas &amp; Action Plan
+                            </h3>
+                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                              Current: <strong>{result.improvement_plan.current_score}/100</strong> → Projected if fixed:{" "}
+                              <strong className="text-emerald-700 dark:text-emerald-400">~{result.improvement_plan.projected_score}/100</strong>{" "}
+                              (+{result.improvement_plan.potential_gain} pts potential, grounded in scorer weights).
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Badge tone="rose">{result.improvement_plan.high_count} high</Badge>
+                            <Badge tone="amber">{result.improvement_plan.medium_count} medium</Badge>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const text = result.improvement_plan!.items
+                                  .map((it, i) => `${i + 1}. [${it.priority.toUpperCase()}] (+${it.estimated_gain} pts) ${it.title}\n   Evidence: ${it.evidence}\n   Fix: ${it.action}${it.template ? `\n   Template: ${it.template}` : ""}`)
+                                  .join("\n\n");
+                                void navigator.clipboard.writeText(text)
+                                  .then(() => pushToast("success", "Checklist Copied", "ATS improvement checklist copied to clipboard."))
+                                  .catch(() => pushToast("error", "Copy Failed", "Could not copy checklist."));
+                              }}
+                              className="inline-flex items-center gap-1 rounded-md border border-zinc-300 px-2.5 py-1 text-[11px] font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                            >
+                              <Copy className="h-3 w-3" /> Copy plan
+                            </button>
+                          </div>
+                        </div>
+                        <div className="grid gap-2.5 md:grid-cols-2 text-xs">
+                          {result.improvement_plan.items.map((it) => (
+                            <div key={it.id} className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 space-y-1.5 dark:border-zinc-800 dark:bg-zinc-900/50">
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <span className="font-semibold text-zinc-900 dark:text-zinc-100">{it.title}</span>
+                                <div className="flex items-center gap-1">
+                                  <Badge tone={it.priority === "high" ? "rose" : "amber"}>{it.priority}</Badge>
+                                  <Badge tone="emerald">+{it.estimated_gain} pts</Badge>
+                                </div>
+                              </div>
+                              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Evidence: {it.evidence}</p>
+                              <p className="text-[11px] text-zinc-700 dark:text-zinc-300">{it.action}</p>
+                              {it.template && (
+                                <div className="flex items-start justify-between gap-2 rounded border border-zinc-200 bg-white px-2 py-1.5 font-mono text-[10px] dark:border-zinc-800 dark:bg-zinc-950">
+                                  <span className="whitespace-pre-wrap">{it.template}</span>
+                                  <button
+                                    type="button"
+                                    aria-label={`Copy template for ${it.title}`}
+                                    onClick={() => void navigator.clipboard.writeText(it.template).then(() => pushToast("success", "Copied", "Template copied."))}
+                                    className="shrink-0 text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+                                  >
+                                    <Copy className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </Card>
+                    )}
+
                     {result.bullet_rewrites && result.bullet_rewrites.length > 0 && (
                       <Card className="p-4 sm:p-5 space-y-3 md:col-span-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -528,6 +619,75 @@ export function CareerPage() {
                   </div>
                 </div>
               )}
+
+              <Card className="p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="flex items-center gap-1.5 text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                      <Linkedin className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                      LinkedIn Profile Export Audit (Zero Scraping)
+                    </h3>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                      On LinkedIn click <strong>More → Save to PDF</strong> and upload it here (or paste your About/Experience/Skills) to check keyword overlap and improvement areas.
+                    </p>
+                  </div>
+                  <Badge tone="slate">Official PDF export only</Badge>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <input
+                    className="min-w-[240px] flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950"
+                    placeholder="https://www.linkedin.com/in/your-name (optional URL check)"
+                    value={liUrl}
+                    onChange={(e) => setLiUrl(e.target.value)}
+                    aria-label="LinkedIn profile URL"
+                  />
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800">
+                    <FileUp className="h-3.5 w-3.5" />
+                    <span>{liPdf ? liPdf.name : "Upload LinkedIn PDF"}</span>
+                    <input type="file" accept=".pdf,.txt" className="sr-only" onChange={(e) => setLiPdf(e.target.files?.[0] ?? null)} />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={liBusy}
+                    onClick={() => void runLinkedinAudit()}
+                    className="rounded-lg bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+                  >
+                    {liBusy ? "Auditing…" : "Audit LinkedIn"}
+                  </button>
+                </div>
+                <textarea
+                  rows={2}
+                  maxLength={12000}
+                  value={liText}
+                  onChange={(e) => setLiText(e.target.value)}
+                  placeholder="…or paste your LinkedIn About, Experience, and Skills text here"
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-950"
+                />
+                {liResult && (
+                  <div className="space-y-2.5 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-900/50">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                        LinkedIn Strength Estimate: {liResult.score}/100
+                      </span>
+                      <span className="text-[10px] text-zinc-500">{liResult.disclaimer}</span>
+                    </div>
+                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
+                      Skills found ({liResult.skills_found.length}): {liResult.skills_found.join(", ") || "none"}
+                      {liResult.missing_keywords.length > 0 && ` · Missing for '${role}': ${liResult.missing_keywords.join(", ")}`}
+                    </p>
+                    {liResult.improvement_areas.length > 0 && (
+                      <ul className="space-y-1 text-[11px]">
+                        {liResult.improvement_areas.map((imp) => (
+                          <li key={imp.title} className="flex items-start gap-1.5">
+                            <Badge tone={imp.priority === "high" ? "rose" : "amber"}>{imp.priority}</Badge>
+                            <span><strong>{imp.title}:</strong> {imp.action}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </Card>
 
               {chartData.length > 0 && (
                 <Card className="p-4 sm:p-5 space-y-3">
