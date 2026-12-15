@@ -78,15 +78,17 @@ export function PortalHubPage({
                       </p>
                     </div>
                   </div>
-                  {unlocked ? (
-                    <Badge tone={isPrimary ? "emerald" : "slate"}>
-                      {signedIn ? (isPrimary ? "Your Portal" : "Unlocked") : "Preview"}
-                    </Badge>
-                  ) : (
-                    <Badge tone="amber">
-                      {signedIn ? "Restricted" : "Sign in"}
-                    </Badge>
-                  )}
+                  <div className="shrink-0 whitespace-nowrap">
+                    {unlocked ? (
+                      <Badge tone={isPrimary ? "emerald" : "slate"}>
+                        {signedIn ? (isPrimary ? "Your Portal" : "Unlocked") : "Preview"}
+                      </Badge>
+                    ) : (
+                      <Badge tone="amber">
+                        {signedIn ? "Restricted" : "Sign in"}
+                      </Badge>
+                    )}
+                  </div>
                 </div>
 
                 <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
@@ -104,7 +106,7 @@ export function PortalHubPage({
               </div>
 
               <div className="mt-4 flex items-center justify-between border-t border-zinc-100 pt-3 dark:border-zinc-800">
-                <span className="font-mono text-[10px] text-zinc-400">
+                <span className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
                   #portal/{p.id}
                 </span>
                 <button
