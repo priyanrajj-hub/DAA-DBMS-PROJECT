@@ -7,13 +7,15 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 
 from api.schemas import PinSetupRequest
+from core.auth import authorize_core_endpoint
+from core.config import get_auth_mode
+from core.rate_limit import client_ip_key, enforce_rate_limit
 from core.security import (
     clear_admin_cookie,
     hash_pin,
     is_admin_session_valid,
     issue_admin_token,
     record_audit,
-    require_admin_if_locked,
     sanitize_csv_cell,
     set_admin_cookie,
     verify_pin,
@@ -46,7 +48,7 @@ def enable_officer_lock(payload: PinSetupRequest, request: Request, response: Re
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
-        actor = require_admin_if_locked(request, conn)
+        actor = authorize_core_endpoint(request, conn, allowed_roles=("admin",))
         pin_hash = hash_pin(payload.pin.strip())
         conn.execute(
             "UPDATE institution_config SET admin_lock_enabled = 1, admin_pin_hash = ?, updated_at = datetime('now') WHERE institution_id = 1",
@@ -69,9 +71,12 @@ def enable_officer_lock(payload: PinSetupRequest, request: Request, response: Re
 @router.post("/unlock")
 def unlock_officer_session(payload: PinSetupRequest, request: Request, response: Response):
     """Verify Coordinator PIN and issue an HMAC-signed session token + HttpOnly cookie."""
+    enforce_rate_limit(client_ip_key(request), "security_unlock", limit=10, window_seconds=900)
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
+        if get_auth_mode() == "supabase":
+            authorize_core_endpoint(request, conn, allowed_roles=("admin",))
         row = conn.execute(
             "SELECT admin_lock_enabled, admin_pin_hash FROM institution_config WHERE institution_id = 1"
         ).fetchone()
@@ -97,12 +102,17 @@ def unlock_officer_session(payload: PinSetupRequest, request: Request, response:
 @router.post("/lock")
 def lock_officer_session(request: Request, response: Response):
     """Revoke current browser admin session cookie cleanly (switching UI to Read-Only mode)."""
-    clear_admin_cookie(response)
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
-        lock_enabled, _ = is_admin_session_valid(request, conn)
-        record_audit(conn, "SESSION_LOCKED", "security", "institution_config", {}, actor="officer_verified")
+        if get_auth_mode() == "supabase":
+            actor = authorize_core_endpoint(request, conn, allowed_roles=("admin",))
+            lock_enabled = True
+        else:
+            lock_enabled, was_unlocked = is_admin_session_valid(request, conn)
+            actor = "officer_verified" if was_unlocked else "anonymous"
+        clear_admin_cookie(response)
+        record_audit(conn, "SESSION_LOCKED", "security", "institution_config", {}, actor=actor)
         conn.commit()
         return {"status": "ok", "lock_enabled": lock_enabled, "is_unlocked": not lock_enabled}
     finally:
@@ -115,7 +125,7 @@ def disable_officer_lock(request: Request, response: Response):
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
-        actor = require_admin_if_locked(request, conn)
+        actor = authorize_core_endpoint(request, conn, allowed_roles=("admin",))
         conn.execute(
             "UPDATE institution_config SET admin_lock_enabled = 0, admin_pin_hash = NULL, updated_at = datetime('now') WHERE institution_id = 1"
         )
@@ -128,11 +138,12 @@ def disable_officer_lock(request: Request, response: Response):
 
 
 @router.get("/audit-log")
-def get_audit_log():
-    """Return recent tamper-evident operational audit records."""
+def get_audit_log(request: Request):
+    """Return recent tamper-evident operational audit records (admin / unlocked officer only)."""
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
+        authorize_core_endpoint(request, conn, allowed_roles=("admin",))
         rows = [
             dict(r)
             for r in conn.execute(
@@ -154,11 +165,12 @@ def get_audit_log():
 
 
 @router.get("/audit-log/csv")
-def export_audit_log_csv():
-    """Download complete operational audit log as CSV (formula-injection protected)."""
+def export_audit_log_csv(request: Request):
+    """Download complete operational audit log as CSV (admin / unlocked officer only; formula-injection protected)."""
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
+        authorize_core_endpoint(request, conn, allowed_roles=("admin",))
         rows = conn.execute(
             "SELECT audit_id, created_at, actor, action, entity_type, entity_id, detail_json "
             "FROM audit_log ORDER BY audit_id DESC"

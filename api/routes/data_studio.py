@@ -7,12 +7,13 @@ from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
 
 from api.schemas import OnlineDatasetRequest
+from core.auth import authorize_core_endpoint
 from core.config import DB_PATH, RAW_DIR
+from core.rate_limit import client_ip_key, enforce_rate_limit
 from core.security import (
     MAX_CSV_UPLOAD_BYTES,
     MAX_JSON_UPLOAD_BYTES,
     record_audit,
-    require_admin_if_locked,
 )
 from db.database import ensure_operational_schema, get_connection, run_all_algorithms_and_persist
 from etl.generator import write_raw_dataset
@@ -91,10 +92,23 @@ async def _read_optional_uploads(
 
 @router.post("/preview")
 async def preview_uploaded_data(
+    request: Request,
     students_file: UploadFile | None = File(default=None),
     openings_file: UploadFile | None = File(default=None),
 ):
     """Preview messy uploaded CSV/JSON rows next to cleaned output without writing to DB."""
+    conn_check = get_connection()
+    try:
+        ensure_operational_schema(conn_check)
+        actor = authorize_core_endpoint(
+            request,
+            conn_check,
+            allowed_roles=("admin",),
+            enforce_pin_in_local_demo=False,
+        )
+    finally:
+        conn_check.close()
+    enforce_rate_limit(actor if actor != "local_demo" else client_ip_key(request), "data_preview", limit=30, window_seconds=3600)
     students_csv_text, openings_json_data = await _read_optional_uploads(students_file, openings_file)
     try:
         return preview_etl(
@@ -116,9 +130,10 @@ async def clean_and_load(
     conn_check = get_connection()
     try:
         ensure_operational_schema(conn_check)
-        actor = require_admin_if_locked(request, conn_check)
+        actor = authorize_core_endpoint(request, conn_check, allowed_roles=("admin",))
     finally:
         conn_check.close()
+    enforce_rate_limit(actor if actor != "coordinator" else client_ip_key(request), "data_studio_write", limit=20, window_seconds=3600)
 
     students_csv_text, openings_json_data = await _read_optional_uploads(students_file, openings_file)
     try:
@@ -152,9 +167,10 @@ def reset_to_synthetic(request: Request):
     conn_check = get_connection()
     try:
         ensure_operational_schema(conn_check)
-        actor = require_admin_if_locked(request, conn_check)
+        actor = authorize_core_endpoint(request, conn_check, allowed_roles=("admin",))
     finally:
         conn_check.close()
+    enforce_rate_limit(actor if actor != "coordinator" else client_ip_key(request), "data_studio_write", limit=20, window_seconds=3600)
 
     write_raw_dataset(raw_dir=RAW_DIR, n_students=150, seed=42)
     conn, summary = run_etl(db_path=DB_PATH, raw_dir=RAW_DIR)
@@ -180,15 +196,20 @@ def get_online_presets():
 @router.post("/load-online")
 def load_online_dataset(payload: OnlineDatasetRequest, request: Request):
     """Fetch a real online CSV/JSON dataset from GitHub or a custom URL, clean via ETL, and load into DB."""
-    if not payload.preview_only:
-        conn_check = get_connection()
-        try:
-            ensure_operational_schema(conn_check)
-            actor = require_admin_if_locked(request, conn_check)
-        finally:
-            conn_check.close()
-    else:
-        actor = "preview"
+    conn_check = get_connection()
+    try:
+        ensure_operational_schema(conn_check)
+        actor = authorize_core_endpoint(
+            request,
+            conn_check,
+            allowed_roles=("admin",),
+            enforce_pin_in_local_demo=not payload.preview_only,
+        )
+        if payload.preview_only:
+            actor = actor if actor != "local_demo" else client_ip_key(request)
+    finally:
+        conn_check.close()
+    enforce_rate_limit(actor, "data_online_fetch", limit=15, window_seconds=3600)
 
     try:
         students_csv, openings_json, label = fetch_online_inputs(

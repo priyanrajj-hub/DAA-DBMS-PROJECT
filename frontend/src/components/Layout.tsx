@@ -17,13 +17,18 @@ import {
   Sun,
   Terminal,
   Unlock,
+  UserCheck,
+  Users,
   X,
 } from "lucide-react";
+import { NotificationBell } from "./NotificationBell";
 import { CategorySwitch } from "./UiPrimitives";
 import type { CategoryKind, InstitutionConfig, SecurityStatus } from "../types/api";
+import type { UserRole } from "../contexts/AuthContext";
 
 export type PageId =
   | "dashboard"
+  | "career"
   | "matching-lab"
   | "compare"
   | "data-studio"
@@ -33,6 +38,7 @@ export type PageId =
   | "sql-console"
   | "overrides"
   | "security"
+  | "admin-roles"
   | "export";
 
 interface NavItem {
@@ -48,12 +54,14 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "matching-lab", label: "Matching Lab", hint: "Bipartite graph and Ford-Fulkerson augmenting path stepper", icon: GitBranch, section: "Workspace" },
   { id: "compare", label: "Compare", hint: "Algorithm comparison matrix and scalability benchmark", icon: BarChart3, section: "Workspace" },
   { id: "data-studio", label: "Data Studio", hint: "Ingest raw CSV/JSON or online datasets and inspect repairs", icon: Database, section: "Workspace" },
+  { id: "career", label: "Career Hub", hint: "Resume ATS, skill gaps and HR chat", icon: GraduationCap, section: "Workspace" },
   { id: "ai-hub", label: "AI & Intelligence", hint: "Pipeline bottleneck intelligence, RAG vector DB, and placement advisor", icon: Bot, section: "Workspace" },
   { id: "students", label: "Student View", hint: "Student eligibility, preferences, and seat outcomes", icon: GraduationCap, section: "Directory" },
   { id: "openings", label: "Opening View", hint: "Company and project openings with score-ranked applicants", icon: Briefcase, section: "Directory" },
   { id: "sql-console", label: "SQL Console", hint: "Read-only SQL console and 10 prepared report queries", icon: Terminal, section: "Administration" },
   { id: "overrides", label: "Manual Override", hint: "Reassign seats under SQLite capacity triggers", icon: SlidersHorizontal, section: "Administration" },
   { id: "security", label: "Security & Audit", hint: "Officer PIN lock, readiness audit, operational log & backups", icon: ShieldCheck, section: "Administration" },
+  { id: "admin-roles", label: "User Roles", hint: "Approve HR verification requests and manage admin roles", icon: Users, section: "Administration" },
   { id: "export", label: "Export", hint: "Download CSV rosters and printable executive report", icon: FileSpreadsheet, section: "Administration" },
 ];
 
@@ -67,6 +75,8 @@ export function Layout({
   institution,
   onOpenCollegeModal,
   securityStatus,
+  userRole,
+  onOpenAuth,
   children,
 }: {
   activePage: PageId;
@@ -78,10 +88,21 @@ export function Layout({
   institution?: InstitutionConfig | null;
   onOpenCollegeModal?: () => void;
   securityStatus?: SecurityStatus | null;
+  userRole?: UserRole | null;
+  onOpenAuth?: () => void;
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const sections: ("Workspace" | "Directory" | "Administration")[] = ["Workspace", "Directory", "Administration"];
+
+  React.useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between">
@@ -117,7 +138,11 @@ export function Layout({
                 {sec}
               </div>
               <ul className="space-y-0.5">
-                {NAV_ITEMS.filter((item) => item.section === sec).map((item) => {
+                {NAV_ITEMS.filter(
+                  (item) =>
+                    item.section === sec &&
+                    (item.id !== "admin-roles" || userRole === "admin")
+                ).map((item) => {
                   const Icon = item.icon;
                   const active = activePage === item.id;
                   return (
@@ -177,6 +202,12 @@ export function Layout({
 
   return (
     <div className="flex min-h-screen bg-[#fafafa] text-zinc-950 dark:bg-[#09090b] dark:text-zinc-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-zinc-900 focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white dark:focus:bg-zinc-100 dark:focus:text-zinc-900"
+      >
+        Skip to main content
+      </a>
       <aside className="hidden w-56 shrink-0 border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#0c0c0e] lg:block no-print">
         <div className="sticky top-0 h-screen overflow-y-auto">{sidebarContent}</div>
       </aside>
@@ -215,6 +246,19 @@ export function Layout({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <NotificationBell />
+            {onOpenAuth && (
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <UserCheck className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
+                <span className="hidden sm:inline">
+                  {userRole ? userRole.toUpperCase() : "Sign in"}
+                </span>
+              </button>
+            )}
             {securityStatus?.lock_enabled && (
               <button
                 type="button"
@@ -280,7 +324,7 @@ export function Layout({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6">{children}</main>
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 focus:outline-none">{children}</main>
       </div>
     </div>
   );

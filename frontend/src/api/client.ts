@@ -31,6 +31,12 @@ import type {
 
 const ADMIN_TOKEN_KEY = "allociq_admin_token";
 
+let supabaseTokenGetter: (() => string | null) | null = null;
+
+export function setSupabaseTokenGetter(getter: (() => string | null) | null): void {
+  supabaseTokenGetter = getter;
+}
+
 export function setStoredAdminToken(token: string | null): void {
   try {
     if (token) {
@@ -53,9 +59,13 @@ export function getStoredAdminToken(): string | null {
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const token = getStoredAdminToken();
+  const supaToken = supabaseTokenGetter ? supabaseTokenGetter() : null;
   const headers = new Headers(init?.headers || {});
   if (token) {
     headers.set("X-Admin-Token", token);
+  }
+  if (supaToken && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${supaToken}`);
   }
   const res = await fetch(url, { ...init, headers });
   if (!res.ok) {
@@ -410,4 +420,517 @@ export const api = {
   getAuditLog: () => request<AuditLogResponse>("/api/security/audit-log"),
 
   getReadiness: () => request<ReadinessResponse>("/api/security/readiness"),
+
+  requestHrVerification: (companyName: string) =>
+    request<{ status: string; profile: Record<string, unknown> }>("/api/career/request-hr", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ company_name: companyName }),
+    }),
+
+  analyzeResume: (role: string, file: File | null, includeAi = false, jobDescription = "", resumeId = "") => {
+    const fd = new FormData();
+    fd.append("role", role);
+    fd.append("include_ai", includeAi ? "true" : "false");
+    if (jobDescription.trim()) fd.append("job_description", jobDescription.trim());
+    if (resumeId.trim()) fd.append("resume_id", resumeId.trim());
+    if (file) fd.append("resume", file);
+    return request<{
+      score: number;
+      is_estimate: boolean;
+      disclaimer?: string;
+      estimated_without_jd?: boolean;
+      analyzed_from_saved_resume?: boolean;
+      jobs_analyzed: number;
+      attribution: { source: string; url: string };
+      file_meta?: { file_name: string; ext: string; size_bytes: number; page_count: number; truncated: boolean };
+      breakdown?: Record<string, { score: number | null; weight: number; evidence: string[] }>;
+      checks: { label: string; passed: boolean; fix: string; evidence?: string }[];
+      have: string[];
+      gaps: { skill: string; percent: number; count?: number; sample_size?: number }[];
+      jd_match?: { matched_skills: string[]; missing_skills: string[]; matched_terms: string[]; missing_terms: string[]; jd_skill_count: number } | null;
+      bullet_rewrites?: { original: string; issue: string; rewrite: string; source: string; note: string }[];
+      jobs: { title: string; company: string; url: string }[];
+      review: string | null;
+      ai_note: string | null;
+      analysis_id?: string | null;
+      saved_to_history?: boolean;
+    }>("/api/career/analyze", { method: "POST", body: fd });
+  },
+
+  getAtsHistory: () =>
+    request<{
+      history: {
+        id: string; file_name: string; target_role: string; jd_provided: boolean;
+        total_score: number; format_score: number; keywords_score: number;
+        impact_score: number; role_match_score: number | null; jobs_analyzed: number;
+        ai_used: boolean; created_at: string;
+      }[];
+    }>("/api/career/ats/history"),
+
+  adminListUsers: (role = "", hrStatus = "") =>
+    request<{
+      users: {
+        id: string;
+        role: "student" | "hr" | "admin";
+        hr_status: "none" | "pending" | "verified" | "rejected";
+        full_name: string;
+        company_name: string;
+        headline: string;
+        created_at: string;
+      }[];
+    }>(`/api/admin/users?role=${encodeURIComponent(role)}&hr_status=${encodeURIComponent(hrStatus)}`),
+
+  adminSetUserRole: (
+    userId: string,
+    role: "student" | "hr" | "admin",
+    hrStatus?: "none" | "pending" | "verified" | "rejected"
+  ) =>
+    request<{ status: string; profile: Record<string, unknown> }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/role`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role, hr_status: hrStatus ?? null }),
+      }
+    ),
+
+  adminGetCareerAuditLog: () =>
+    request<{
+      logs: {
+        id: number;
+        actor_id: string | null;
+        actor_role: string;
+        action: string;
+        entity_type: string;
+        entity_id: string | null;
+        detail: Record<string, unknown>;
+        created_at: string;
+      }[];
+    }>("/api/admin/audit-log"),
+
+  // Phase 2: Student Profile & Private Resumes
+  getFullProfile: () =>
+    request<{
+      profile: {
+        id: string;
+        email: string | null;
+        role: "student" | "hr" | "admin";
+        hr_status: "none" | "pending" | "verified" | "rejected";
+        full_name: string;
+        headline: string;
+        portfolio_url: string;
+        github_url: string;
+        email_visible: boolean;
+        ai_consent: boolean;
+        ai_consent_at: string | null;
+      };
+      career_profile: {
+        user_id: string;
+        branch: string;
+        degree: string;
+        grad_year: number | null;
+        cgpa: number | null;
+        bio: string;
+        location: string;
+        linkedin_url: string;
+        open_to_hr_contact: boolean;
+      };
+      educations: {
+        id: string; institution: string; degree: string; field_of_study: string;
+        start_year: number | null; end_year: number | null; grade: string; highlights: string;
+      }[];
+      skills: { id: string; skill_name: string; proficiency: "beginner" | "intermediate" | "advanced"; source: "manual" | "resume" }[];
+      projects: { id: string; title: string; description: string; tech_stack: string[]; repo_url: string; live_url: string }[];
+      certificates: { id: string; title: string; issuer: string; issued_date: string | null; credential_url: string }[];
+      resumes: { id: string; version: number; file_name: string; mime_type: string; size_bytes: number; sha256: string; is_active: boolean; created_at: string }[];
+    }>("/api/career/profile"),
+
+  updateFullProfile: (payload: Record<string, unknown>) =>
+    request<{ status: string }>("/api/career/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  addEducation: (payload: Record<string, unknown>) =>
+    request<{ item: Record<string, unknown> }>("/api/career/profile/educations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  deleteEducation: (id: string) =>
+    request<{ status: string }>(`/api/career/profile/educations/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  addProfileSkill: (payload: { skill_name: string; proficiency: string; source?: string }) =>
+    request<{ item: Record<string, unknown> }>("/api/career/profile/skills", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  deleteProfileSkill: (id: string) =>
+    request<{ status: string }>(`/api/career/profile/skills/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  addProject: (payload: Record<string, unknown>) =>
+    request<{ item: Record<string, unknown> }>("/api/career/profile/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  deleteProject: (id: string) =>
+    request<{ status: string }>(`/api/career/profile/projects/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  addCertificate: (payload: Record<string, unknown>) =>
+    request<{ item: Record<string, unknown> }>("/api/career/profile/certificates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  deleteCertificate: (id: string) =>
+    request<{ status: string }>(`/api/career/profile/certificates/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  uploadResume: (file: File) => {
+    const fd = new FormData();
+    fd.append("resume", file);
+    return request<{ status: string; resume: Record<string, unknown>; truncated: boolean }>("/api/career/resumes", {
+      method: "POST",
+      body: fd,
+    });
+  },
+  getResumeDownloadUrl: (id: string) =>
+    request<{ url: string; file_name: string; expires_in: number }>(`/api/career/resumes/${encodeURIComponent(id)}/download`),
+  activateResume: (id: string) =>
+    request<{ status: string }>(`/api/career/resumes/${encodeURIComponent(id)}/activate`, { method: "POST" }),
+  deleteResume: (id: string) =>
+    request<{ status: string }>(`/api/career/resumes/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  deleteMyData: (confirm: string) =>
+    request<{ status: string; message: string }>("/api/career/profile/me", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm }),
+    }),
+
+  // Phase 4: Skill Gaps & Weekly Learning Roadmap
+  getSkillGaps: (role: string) =>
+    request<{
+      target_role: string;
+      sample_size: number;
+      remotive_count: number;
+      india_jobs_count: number;
+      india_source_status: string;
+      esco_related_terms: string[];
+      have: string[];
+      gaps: {
+        skill: string; demand_count: number; demand_pct: number; sample_size: number;
+        in_onet_core: boolean;
+        resource: { title: string; provider: string; url: string; is_free: boolean; link_verified_at: string };
+      }[];
+      attributions: { name: string; license: string; text: string; url: string }[];
+    }>(`/api/career/gaps?role=${encodeURIComponent(role)}`),
+
+  createRoadmap: (targetRole: string, weeks = 6) =>
+    request<{ roadmap: Record<string, unknown> }>("/api/career/roadmap", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target_role: targetRole, weeks }),
+    }),
+
+  listRoadmaps: () =>
+    request<{
+      roadmaps: {
+        id: string; target_role: string; sample_size: number; progress_pct: number; created_at: string;
+        tasks: {
+          id: string; week_no: number; skill: string; title: string; resource_url: string;
+          resource_provider: string; is_free: boolean; status: "todo" | "in_progress" | "done";
+        }[];
+      }[];
+    }>("/api/career/roadmap"),
+
+  updateRoadmapTask: (taskId: string, status: "todo" | "in_progress" | "done") =>
+    request<{ task: Record<string, unknown> }>(`/api/career/roadmap/tasks/${encodeURIComponent(taskId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    }),
+
+  deleteRoadmap: (roadmapId: string) =>
+    request<{ status: string }>(`/api/career/roadmap/${encodeURIComponent(roadmapId)}`, { method: "DELETE" }),
+
+  // Phase 5: GitHub & Portfolio Review
+  reviewGithubRepo: (url: string, includeAi = false) =>
+    request<{
+      review_type: "github" | "portfolio";
+      target_url: string;
+      score: number | null;
+      summary: Record<string, unknown>;
+      findings: { label: string; passed: boolean; fix: string }[];
+      ai_feedback: string | null;
+      saved: boolean;
+    }>("/api/career/review/github", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, include_ai: includeAi }),
+    }),
+
+  reviewPortfolioSite: (url: string, includeAi = false) =>
+    request<{
+      review_type: "github" | "portfolio";
+      target_url: string;
+      score: number | null;
+      summary: Record<string, unknown>;
+      findings: { label: string; passed: boolean; fix: string }[];
+      ai_feedback: string | null;
+      saved: boolean;
+    }>("/api/career/review/portfolio", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, include_ai: includeAi }),
+    }),
+
+  listPortfolioReviews: () =>
+    request<{
+      reviews: {
+        id: string; review_type: "github" | "portfolio"; target_url: string;
+        score: number | null; created_at: string;
+      }[];
+    }>("/api/career/reviews"),
+
+  // Phase 6: Job Board & HR Workspace
+  listOpenJobs: () =>
+    request<{
+      jobs: {
+        id: string; company_name: string; title: string; description: string;
+        location: string; work_mode: string; salary_range: string;
+        required_skills: string[]; min_cgpa: number | null; is_demo: boolean; status: string;
+        my_application?: { id: string; status: string; match_score: number } | null;
+      }[];
+      decision_policy: string;
+    }>("/api/career/jobs"),
+
+  applyToJob: (jobId: string, coverNote = "", resumeId?: string) =>
+    request<{ application: Record<string, unknown> }>(`/api/career/jobs/${encodeURIComponent(jobId)}/apply`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cover_note: coverNote, resume_id: resumeId ?? null }),
+    }),
+
+  listMyApplications: () =>
+    request<{
+      applications: {
+        id: string; job_id: string; status: string; match_score: number;
+        opted_in_at: string;
+        job_postings?: { title: string; company_name: string; location: string; work_mode: string; is_demo: boolean };
+      }[];
+    }>("/api/career/applications/me"),
+
+  withdrawApplication: (appId: string) =>
+    request<{ application: Record<string, unknown> }>(`/api/career/applications/${encodeURIComponent(appId)}/withdraw`, { method: "POST" }),
+
+  hrListJobs: () =>
+    request<{
+      jobs: {
+        id: string; company_name: string; title: string; description: string;
+        location: string; work_mode: string; salary_range: string;
+        required_skills: string[]; min_cgpa: number | null; is_demo: boolean; status: string;
+      }[];
+    }>("/api/hr/jobs"),
+
+  hrCreateJob: (payload: Record<string, unknown>) =>
+    request<{ job: Record<string, unknown> }>("/api/hr/jobs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  hrListApplicants: (jobId: string, status = "") =>
+    request<{
+      applicants: {
+        id: string; student_id: string; status: string; match_score: number;
+        match_reasons_json: { criterion: string; points: number; max_points: number; detail: string }[];
+        private_notes: { id: string; note: string; created_at: string }[];
+      }[];
+    }>(`/api/hr/jobs/${encodeURIComponent(jobId)}/applicants?status=${encodeURIComponent(status)}`),
+
+  hrUpdateAppStatus: (appId: string, status: string) =>
+    request<{ application: Record<string, unknown> }>(`/api/hr/applications/${encodeURIComponent(appId)}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    }),
+
+  hrAddNote: (appId: string, note: string) =>
+    request<{ note: Record<string, unknown> }>(`/api/hr/applications/${encodeURIComponent(appId)}/notes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ note }),
+    }),
+
+  // Phase 7: Messaging, Attachments, Blocks, Reports, Interviews (.ics), Notifications
+  getUnreadCounts: () =>
+    request<{ total_unread: number; by_sender: Record<string, number> }>("/api/career/messages/unread"),
+
+  sendMessage: (
+    recipientId: string,
+    body: string,
+    attachment?: { attachment_path: string; attachment_name: string; attachment_mime: string; attachment_size: number }
+  ) =>
+    request<{ message: Record<string, unknown> }>("/api/career/messages/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ recipient_id: recipientId, body, ...(attachment ?? {}) }),
+    }),
+
+  markMessagesRead: (peerId: string) =>
+    request<{ status: string }>("/api/career/messages/mark-read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ peer_id: peerId }),
+    }),
+
+  uploadChatAttachment: (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return request<{ attachment_path: string; attachment_name: string; attachment_mime: string; attachment_size: number }>(
+      "/api/career/messages/attachments",
+      { method: "POST", body: fd }
+    );
+  },
+
+  signChatAttachment: (path: string) =>
+    request<{ url: string; expires_in: number }>(`/api/career/messages/attachments/sign?path=${encodeURIComponent(path)}`),
+
+  listBlocks: () => request<{ blocks: { blocked_id: string; created_at: string }[] }>("/api/career/blocks"),
+  blockUser: (blockedId: string) =>
+    request<{ status: string }>("/api/career/blocks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ blocked_id: blockedId }),
+    }),
+  unblockUser: (blockedId: string) =>
+    request<{ status: string }>(`/api/career/blocks/${encodeURIComponent(blockedId)}`, { method: "DELETE" }),
+
+  reportAbuse: (reportedUserId: string, reason: string, messageId?: number) =>
+    request<{ report: Record<string, unknown> }>("/api/career/reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reported_user_id: reportedUserId, reason, message_id: messageId ?? null }),
+    }),
+
+  scheduleInterview: (payload: Record<string, unknown>) =>
+    request<{ interview: Record<string, unknown> }>("/api/career/interviews", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  listInterviews: () =>
+    request<{
+      interviews: {
+        id: string; title: string; starts_at: string; ends_at: string;
+        timezone: string; meeting_mode: string; meeting_ref: string; status: string;
+      }[];
+    }>("/api/career/interviews"),
+
+  downloadInterviewIcs: async (interviewId: string) => {
+    const supaToken = supabaseTokenGetter ? supabaseTokenGetter() : null;
+    const headers: Record<string, string> = {};
+    if (supaToken) headers.Authorization = `Bearer ${supaToken}`;
+    const res = await fetch(`/api/career/interviews/${encodeURIComponent(interviewId)}/ics`, { headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `allociq-interview-${interviewId.slice(0, 8)}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  listNotifications: () =>
+    request<{
+      notifications: { id: string; kind: string; title: string; body: string; read_at: string | null; created_at: string }[];
+      unread: number;
+    }>("/api/career/notifications"),
+
+  getPublicRemoteJobs: (role = "software developer") =>
+    request<{
+      jobs: { title: string; company: string; url: string }[];
+      attribution: { name: string; license: string; text: string; url: string };
+    }>(`/api/public/remote-jobs?role=${encodeURIComponent(role)}`),
+
+  addSkillsBulk: (skills: string[], source: "manual" | "resume" = "resume") =>
+    request<{ added: number }>("/api/career/profile/skills/bulk", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ skills, source }),
+    }),
+
+  deletePortfolioReview: (reviewId: string) =>
+    request<{ status: string }>(`/api/career/reviews/${encodeURIComponent(reviewId)}`, { method: "DELETE" }),
+
+  hrUpdateJobStatus: (jobId: string, status: "draft" | "open" | "closed") =>
+    request<{ job: Record<string, unknown> }>(`/api/hr/jobs/${encodeURIComponent(jobId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    }),
+
+  hrGetCandidateProfile: (appId: string) =>
+    request<{
+      application_id: string;
+      candidate_ref: string;
+      status: string;
+      match_score: number;
+      cover_note: string;
+      career_profile: { branch?: string; degree?: string; grad_year?: number | null; cgpa?: number | null; bio?: string };
+      skills: { skill_name: string; proficiency: string }[];
+      projects: { title: string; description: string; tech_stack: string[]; repo_url: string; live_url: string }[];
+      certificates: { title: string; issuer: string; issued_date: string | null }[];
+      resume_download_url: string | null;
+      resume_file_name: string | null;
+    }>(`/api/hr/applications/${encodeURIComponent(appId)}/profile`),
+
+  hrExportApplicantsCsv: async (jobId: string, status = "") => {
+    const supaToken = supabaseTokenGetter ? supabaseTokenGetter() : null;
+    const headers: Record<string, string> = {};
+    if (supaToken) headers.Authorization = `Bearer ${supaToken}`;
+    const res = await fetch(`/api/hr/jobs/${encodeURIComponent(jobId)}/applicants/csv?status=${encodeURIComponent(status)}`, { headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `applicants-${jobId.slice(0, 8)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  adminListReports: () =>
+    request<{
+      reports: {
+        id: string; reporter_id: string; reported_user_id: string;
+        message_id: number | null; reason: string; status: "open" | "reviewed" | "resolved"; created_at: string;
+      }[];
+    }>("/api/admin/reports"),
+
+  adminUpdateReport: (reportId: string, status: "open" | "reviewed" | "resolved") =>
+    request<{ report: Record<string, unknown> }>(`/api/admin/reports/${encodeURIComponent(reportId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    }),
+
+  updateInterviewStatus: (interviewId: string, status: "scheduled" | "rescheduled" | "cancelled" | "completed") =>
+    request<{ interview: Record<string, unknown> }>(`/api/career/interviews/${encodeURIComponent(interviewId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    }),
+
+  markAllNotificationsRead: () =>
+    request<{ status: string }>("/api/career/notifications/read-all", { method: "POST" }),
 };

@@ -311,3 +311,24 @@ AllocIQ ships ready for **single-project full-stack deployment on Vercel** via [
   vercel deploy --prod --yes
   ```
 - Alternatively, deploy the included `Dockerfile` on **Render** or **Railway**.
+
+---
+
+## Career Platform Extension (Phases 1–8)
+
+In addition to the SQLite 3NF allocation engine and SQL Console, the `feat/career-platform` branch adds a full Supabase-backed Career Platform:
+
+- **Accounts, RBAC & Security (`0001_auth_and_security.sql`)**: `student`, `hr` (`verified` by admin only), and `admin` roles; strict RLS on every table and private storage bucket (`resumes`, `chat-attachments`); FastAPI JWKS/HS256 JWT verification on `/api/career/*`, `/api/hr/*`, `/api/admin/*`; atomic Supabase RPC rate limiting; `AUTH_MODE=supabase` forced on Vercel deployments.
+- **Student Profile & Private Resumes (`0002_student_profile.sql`)**: Education, skills, projects, certificates, HTTPS links, explicit AI-processing consent, versioned private PDF/DOCX/TXT resume storage, and **Delete My Data**.
+- **Resume ATS Estimator (`0003_ats_analyses.sql`)**: PDF/DOCX/TXT parsing with zip-bomb guards, 4-part score breakdown (*Format, Keywords, Impact, Role Match*) with evidence, pasted JD comparison, zero-fabrication bullet rewrite templates, optional consent-gated Gemini review, and score history chart (*estimate only*).
+- **Skill Gap & Weekly Roadmap (`0004_skill_roadmaps.sql`)**: Remotive live jobs (6h persistent cache), O\*NET subset (CC BY 4.0), European Commission ESCO API, and optional official Adzuna India API (env-gated; zero scraping). Generates week-by-week plans using verified free resource links with progress tracking.
+- **Project & Portfolio Review (`0005_portfolio_reviews.sql`)**: GitHub REST repo checks (languages, README, tests, CI, license, commits) + PageSpeed Insights mobile audit + SSRF-safe bounded broken-link checker.
+- **HR Workspace (`0006_hr_workspace.sql`)**: Verified-HR job posting, opt-in applications, private HR notes (invisible to students), status transitions, and explainable bias-free ranking (excludes name, gender, photo, age, address, and college brand; human decides every hire).
+- **Messaging, Interviews & Calls (`0007_messaging_interviews.sql`)**: Realtime chat with unread counts, attachments, block/report controls, timezone-aware `.ics` interview invites, 1:1 WebRTC video calls over Supabase Realtime signaling (TURN env-configurable with Jitsi fallback; `Permissions-Policy: camera=(self), microphone=(self)`), and in-app + optional Resend email notifications.
+- **Environment variables**: Copy [`.env.example`](.env.example) to `.env.local` (never expose `SUPABASE_SERVICE_ROLE_KEY` with a `VITE_` prefix).
+
+### Data Source Licenses & Attribution
+- **Remotive**: Powered by Remotive — live remote jobs linked directly to original listings; cached 6h (`<= 4` requests/day per query).
+- **O\*NET Database**: *Includes information from the O\*NET Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). Used under the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/). O\*NET® is a trademark of USDOL/ETA. AllocIQ modified/summarized this subset; USDOL/ETA has not approved, endorsed, or tested these modifications.*
+- **ESCO**: *This service uses the ESCO classification of the European Commission* (Commission Decision 2011/833/EU).
+- **Adzuna India API (optional)**: Official API behind `ADZUNA_APP_ID`/`ADZUNA_APP_KEY` (free tier for academic/evaluation use; attribution required).

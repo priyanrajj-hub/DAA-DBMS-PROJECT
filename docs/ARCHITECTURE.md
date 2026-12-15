@@ -103,3 +103,9 @@ The SQLite schema (`sql/schema.sql`) avoids SQLite-proprietary structures except
 1. `PRAGMA foreign_keys = ON;` -> Enabled by default in PostgreSQL.
 2. `INTEGER PRIMARY KEY AUTOINCREMENT` on `algo_run` / `data_quality_log` -> Replace with `INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY`.
 3. `CREATE TRIGGER trg_capacity BEFORE INSERT ON allocation ... RAISE(ABORT, ...)` -> Replace with a PL/pgSQL `BEFORE INSERT OR UPDATE` trigger function raising `ERRCODE = 'check_violation'`.
+
+## 4. Career Platform Architecture (Supabase + FastAPI Serverless)
+
+- **Dual-database separation**: All ephemeral DAA/DBMS matching and read-only SQL Console queries stay on SQLite (`data/placement.db`, or `/tmp/allociq_data/placement.db` on Vercel). All persistent user data, resumes, ATS history, roadmaps, job postings, applications, messages, interviews, notifications, rate-limit buckets, and external API caches live in Supabase Postgres + private Storage buckets.
+- **Migrations**: Apply [`supabase/migrations/0001_auth_and_security.sql`](../supabase/migrations/0001_auth_and_security.sql) through `0007_messaging_interviews.sql` in numeric order. Verify RLS isolation with [`supabase/tests/rls_test.sql`](../supabase/tests/rls_test.sql).
+- **Serverless constraints**: No background workers or server WebSockets; WebRTC signaling uses Supabase Realtime broadcast channels, and rate limits + external API caches are stored in Postgres.

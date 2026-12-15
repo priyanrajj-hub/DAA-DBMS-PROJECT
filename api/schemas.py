@@ -111,3 +111,12 @@ class WaitlistPromoteRequest(BaseModel):
         "MinCostMaxFlow",
         pattern="^(Greedy|FordFulkerson|EdmondsKarp|Dinic|MinCostMaxFlow|GaleShapley)$",
     )
+
+
+class RequestHrVerificationRequest(BaseModel):
+    company_name: str = Field(..., min_length=2, max_length=120)
+
+
+class AdminSetRoleRequest(BaseModel):
+    role: str = Field(..., pattern="^(student|hr|admin)$")
+    hr_status: str | None = Field(None, pattern="^(none|pending|verified|rejected)$")

@@ -9,8 +9,9 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from api.schemas import ManualOverrideRequest, OfferStatusRequest, WaitlistPromoteRequest
 from core.algorithms.evaluator import evaluate
+from core.auth import authorize_core_endpoint
 from core.config import KINDS
-from core.security import record_audit, require_admin_if_locked, sanitize_csv_cell
+from core.security import record_audit, sanitize_csv_cell
 from db.database import ensure_operational_schema, get_connection, load_instance_from_db
 
 router = APIRouter(prefix="/api", tags=["overrides-and-export"])
@@ -84,7 +85,7 @@ def manual_override_move(payload: ManualOverrideRequest, request: Request):
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
-        actor = require_admin_if_locked(request, conn)
+        actor = authorize_core_endpoint(request, conn, allowed_roles=("admin",))
         run_row = conn.execute("SELECT * FROM algo_run WHERE run_id = ?", (payload.run_id,)).fetchone()
         if not run_row:
             raise HTTPException(status_code=404, detail=f"Run {payload.run_id} not found.")
@@ -195,7 +196,7 @@ def update_offer_status(payload: OfferStatusRequest, request: Request):
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
-        actor = require_admin_if_locked(request, conn)
+        actor = authorize_core_endpoint(request, conn, allowed_roles=("admin",))
         row = conn.execute(
             "SELECT * FROM allocation WHERE run_id = ? AND student_id = ?",
             (payload.run_id, payload.student_id),
@@ -238,7 +239,7 @@ def promote_waitlist_from_declined(payload: WaitlistPromoteRequest, request: Req
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
-        actor = require_admin_if_locked(request, conn)
+        actor = authorize_core_endpoint(request, conn, allowed_roles=("admin",))
         run_row = conn.execute(
             "SELECT * FROM v_latest_algo_run WHERE kind = ? AND algorithm = ?",
             (payload.kind, payload.algorithm),
@@ -364,6 +365,7 @@ def promote_waitlist_from_declined(payload: WaitlistPromoteRequest, request: Req
 @router.get("/export/shortlist/{opening_id}")
 def export_opening_shortlist_csv(
     opening_id: int,
+    request: Request,
     algorithm: str = Query(
         "MinCostMaxFlow",
         pattern="^(Greedy|FordFulkerson|EdmondsKarp|Dinic|MinCostMaxFlow|GaleShapley)$",
@@ -372,6 +374,7 @@ def export_opening_shortlist_csv(
     """Stream an HR interview shortlist CSV for an opening ordered by company score descending."""
     conn = get_connection(read_only=True)
     try:
+        authorize_core_endpoint(request, conn, allowed_roles=("admin",))
         op = conn.execute("SELECT * FROM opening WHERE opening_id = ?", (opening_id,)).fetchone()
         if not op:
             raise HTTPException(status_code=404, detail=f"Opening {opening_id} not found.")
@@ -433,6 +436,7 @@ def export_opening_shortlist_csv(
 
 @router.get("/export/csv")
 def export_allocations_csv(
+    request: Request,
     kind: str = Query("ALL", pattern="^(ALL|PLACEMENT|INTERNSHIP|PROJECT)$"),
     algorithm: str = Query(
         "MinCostMaxFlow",
@@ -442,6 +446,7 @@ def export_allocations_csv(
     """Stream allocation results as a downloadable CSV file."""
     conn = get_connection(read_only=True)
     try:
+        authorize_core_endpoint(request, conn, allowed_roles=("admin",))
         q = """
         SELECT s.roll_no, s.name, s.branch, s.cgpa, s.backlogs,
                d.kind, o.org_name, o.title, d.pref_rank,
@@ -479,11 +484,12 @@ def export_allocations_csv(
 
 
 @router.get("/export/snapshot.json")
-def export_college_snapshot():
+def export_college_snapshot(request: Request):
     """Download complete normalized placement drive snapshot JSON (excluding PIN/HMAC secrets) for archival."""
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
+        authorize_core_endpoint(request, conn, allowed_roles=("admin",))
         inst = dict(
             conn.execute(
                 """
@@ -513,6 +519,7 @@ def export_college_snapshot():
 
 @router.get("/export/report-data")
 def get_export_report_data(
+    request: Request,
     algorithm: str = Query(
         "MinCostMaxFlow",
         pattern="^(Greedy|FordFulkerson|EdmondsKarp|Dinic|MinCostMaxFlow|GaleShapley)$",
@@ -522,6 +529,7 @@ def get_export_report_data(
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
+        authorize_core_endpoint(request, conn, allowed_roles=("admin",))
         inst_row = dict(
             conn.execute(
                 """

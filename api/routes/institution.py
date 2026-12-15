@@ -4,8 +4,9 @@ from typing import Any
 from fastapi import APIRouter, Request
 
 from api.schemas import CollegePresetRequest, InstitutionUpdateRequest
+from core.auth import authorize_core_endpoint
 from core.config import DB_PATH, RAW_DIR
-from core.security import record_audit, require_admin_if_locked
+from core.security import record_audit
 from db.database import (
     ensure_operational_schema,
     get_connection,
@@ -113,7 +114,7 @@ def update_institution(payload: InstitutionUpdateRequest, request: Request):
     conn = get_connection()
     try:
         ensure_operational_schema(conn)
-        actor = require_admin_if_locked(request, conn)
+        actor = authorize_core_endpoint(request, conn, allowed_roles=("admin",))
         conn.execute(
             """
             UPDATE institution_config
@@ -157,7 +158,7 @@ def apply_college_preset(payload: CollegePresetRequest, request: Request):
     conn_check = get_connection()
     try:
         ensure_operational_schema(conn_check)
-        actor = require_admin_if_locked(request, conn_check)
+        actor = authorize_core_endpoint(request, conn_check, allowed_roles=("admin",))
     finally:
         conn_check.close()
 

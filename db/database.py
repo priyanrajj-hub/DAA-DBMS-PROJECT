@@ -22,9 +22,9 @@ def _readonly_authorizer(action: int, arg1: str | None, arg2: str | None, db_nam
     return sqlite3.SQLITE_DENY
 
 
-def get_connection(db_path: Path | str = DB_PATH, read_only: bool = False) -> sqlite3.Connection:
+def get_connection(db_path: Path | str | None = None, read_only: bool = False) -> sqlite3.Connection:
     """Open a SQLite connection (with strict authorizer and timeout guard when read_only=True)."""
-    resolved = Path(db_path).resolve()
+    resolved = Path(DB_PATH if db_path is None else db_path).resolve()
     if read_only:
         conn = sqlite3.connect(f"file:{resolved.as_posix()}?mode=ro", uri=True, check_same_thread=False)
         conn.row_factory = sqlite3.Row
@@ -195,13 +195,13 @@ def ensure_operational_schema(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
-def ensure_seeded(db_path: Path | str = DB_PATH, raw_dir: Path = RAW_DIR) -> None:
+def ensure_seeded(db_path: Path | str | None = None, raw_dir: Path | None = None) -> None:
     """Seed raw data, ETL database, and initial algorithm runs if missing or empty."""
     from etl.generator import write_raw_dataset
     from etl.pipeline import run_etl
 
-    db_path = Path(db_path)
-    raw_dir = Path(raw_dir)
+    db_path = Path(DB_PATH if db_path is None else db_path)
+    raw_dir = Path(RAW_DIR if raw_dir is None else raw_dir)
     if not (raw_dir / "students_raw.csv").exists() or not (raw_dir / "openings_raw.json").exists():
         if (BUNDLED_RAW_DIR / "students_raw.csv").exists() and (BUNDLED_RAW_DIR / "openings_raw.json").exists():
             raw_dir.mkdir(parents=True, exist_ok=True)

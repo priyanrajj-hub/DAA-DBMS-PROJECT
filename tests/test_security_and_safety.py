@@ -103,9 +103,20 @@ def test_officer_pin_lock_and_audit_trail_and_waitlist_backfill():
             assert rd.json()["lock_enabled"] is True
             assert len(rd.json()["triggers"]) >= 2
 
-            al = client.get("/api/security/audit-log").json()
+            # Audit log must be denied anonymously while Officer Lock is active
+            client.cookies.clear()
+            assert client.get("/api/security/audit-log").status_code == 403
+            assert client.get("/api/security/audit-log/csv").status_code == 403
+
+            # Calling /lock anonymously must NOT record actor="officer_verified"
+            anon_lock = client.post("/api/security/lock")
+            assert anon_lock.status_code == 200
+
+            al = client.get("/api/security/audit-log", headers={"X-Admin-Token": good_tok}).json()
             assert any(item["action"] == "UNLOCK_FAILED" for item in al["logs"])
             assert any(item["action"] == "UNLOCK_SUCCESS" for item in al["logs"])
+            lock_events = [item for item in al["logs"] if item["action"] == "SESSION_LOCKED"]
+            assert lock_events and lock_events[0]["actor"] == "anonymous"
 
             # 2. Declined-seat Waitlist Backfill while unlocked
             ctx = client.get("/api/overrides/context?kind=PLACEMENT&algorithm=MinCostMaxFlow").json()
