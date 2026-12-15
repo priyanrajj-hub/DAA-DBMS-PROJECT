@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from api.routes import (
+    adaptive_ai,
     admin,
     ai,
     assessments,
@@ -20,6 +21,7 @@ from api.routes import (
     entities,
     hr,
     institution,
+    interview_repo,
     matching,
     overrides,
     portfolio,
@@ -65,7 +67,7 @@ async def ensure_db_ready(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
     if request.url.path.startswith(
-        ("/api/security", "/api/ai", "/api/career", "/api/admin", "/api/hr", "/api/export")
+        ("/api/security", "/api/ai", "/api/career", "/api/admin", "/api/hr", "/api/export", "/api/experiences", "/api/staff", "/api/ai-interview")
     ):
         response.headers.setdefault("Cache-Control", "no-store")
     return response
@@ -92,6 +94,8 @@ app.include_router(roadmap.router)
 app.include_router(portfolio.router)
 app.include_router(hr.router)
 app.include_router(assessments.router)
+app.include_router(interview_repo.router)
+app.include_router(adaptive_ai.router)
 app.include_router(comms.router)
 app.include_router(career.router)
 app.include_router(career.public_router)
