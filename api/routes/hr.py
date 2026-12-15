@@ -323,7 +323,8 @@ def hr_get_opted_in_candidate_profile(
     if app_row["status"] == "withdrawn":
         raise HTTPException(status_code=403, detail="Student withdrew this application.")
 
-    sp = rest_request("GET", "student_profiles", access_token=user.access_token, params={"user_id": f"eq.{sid}", "select": "branch,degree,grad_year,cgpa,bio"}) or []
+    sp = rest_request("GET", "student_profiles", access_token=user.access_token, params={"user_id": f"eq.{sid}", "select": "branch,degree,grad_year,cgpa,bio,location,linkedin_url,instagram_url,leetcode_username,leetcode_stats_json,contact_email"}) or []
+    base_p = rest_request("GET", "profiles", access_token=user.access_token, params={"id": f"eq.{sid}", "select": "github_url,portfolio_url"}) or []
     skills = rest_request("GET", "student_skills", access_token=user.access_token, params={"user_id": f"eq.{sid}", "select": "skill_name,proficiency"}) or []
     projects = rest_request("GET", "student_projects", access_token=user.access_token, params={"user_id": f"eq.{sid}", "select": "title,description,tech_stack,repo_url,live_url"}) or []
     certs = rest_request("GET", "student_certificates", access_token=user.access_token, params={"user_id": f"eq.{sid}", "select": "title,issuer,issued_date,credential_url"}) or []
@@ -339,13 +340,36 @@ def hr_get_opted_in_candidate_profile(
             except HTTPException:
                 resume_url = None
 
+    sp_row = sp[0] if sp else {}
+    bp_row = base_p[0] if base_p else {}
+    lc_user = str(sp_row.get("leetcode_username") or "")
+    connected_accounts = {
+        "contact_email": str(sp_row.get("contact_email") or ""),
+        "linkedin_url": str(sp_row.get("linkedin_url") or ""),
+        "instagram_url": str(sp_row.get("instagram_url") or ""),
+        "leetcode_username": lc_user,
+        "leetcode_url": f"https://leetcode.com/u/{lc_user}/" if lc_user else "",
+        "leetcode_stats": sp_row.get("leetcode_stats_json"),
+        "github_url": str(bp_row.get("github_url") or ""),
+        "portfolio_url": str(bp_row.get("portfolio_url") or ""),
+    }
+
     return {
         "application_id": app_row["id"],
+        "student_id": str(sid),
         "candidate_ref": str(sid)[:8],
         "status": app_row["status"],
         "match_score": app_row["match_score"],
         "cover_note": app_row.get("cover_note") or "",
-        "career_profile": sp[0] if sp else {},
+        "career_profile": {
+            "branch": sp_row.get("branch"),
+            "degree": sp_row.get("degree"),
+            "grad_year": sp_row.get("grad_year"),
+            "cgpa": sp_row.get("cgpa"),
+            "bio": sp_row.get("bio"),
+            "location": sp_row.get("location"),
+        },
+        "connected_accounts": connected_accounts,
         "skills": skills,
         "projects": projects,
         "certificates": certs,

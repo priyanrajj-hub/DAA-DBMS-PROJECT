@@ -580,6 +580,24 @@ export const api = {
         bio: string;
         location: string;
         linkedin_url: string;
+        instagram_url: string;
+        leetcode_username: string;
+        contact_email: string;
+        leetcode_stats_json: {
+          username: string;
+          profile_url: string;
+          total_solved: number;
+          easy: number;
+          medium: number;
+          hard: number;
+          ranking: number | null;
+          contest_rating: number | null;
+          contest_attended: number;
+          languages: { language: string; solved: number }[];
+          recent_accepted: { title: string; url: string; timestamp: string | null }[];
+          source: string;
+          fetched_at: string;
+        } | null;
         open_to_hr_contact: boolean;
       };
       educations: {
@@ -926,17 +944,174 @@ export const api = {
   hrGetCandidateProfile: (appId: string) =>
     request<{
       application_id: string;
+      student_id: string;
       candidate_ref: string;
       status: string;
       match_score: number;
       cover_note: string;
-      career_profile: { branch?: string; degree?: string; grad_year?: number | null; cgpa?: number | null; bio?: string };
+      career_profile: { branch?: string; degree?: string; grad_year?: number | null; cgpa?: number | null; bio?: string; location?: string };
+      connected_accounts: {
+        contact_email: string;
+        linkedin_url: string;
+        instagram_url: string;
+        leetcode_username: string;
+        leetcode_url: string;
+        leetcode_stats: {
+          username: string; profile_url: string; total_solved: number;
+          easy: number; medium: number; hard: number; ranking: number | null;
+          contest_rating: number | null; contest_attended: number;
+          languages: { language: string; solved: number }[];
+          recent_accepted: { title: string; url: string; timestamp: string | null }[];
+          fetched_at: string;
+        } | null;
+        github_url: string;
+        portfolio_url: string;
+      };
       skills: { skill_name: string; proficiency: string }[];
       projects: { title: string; description: string; tech_stack: string[]; repo_url: string; live_url: string }[];
       certificates: { title: string; issuer: string; issued_date: string | null }[];
       resume_download_url: string | null;
       resume_file_name: string | null;
     }>(`/api/hr/applications/${encodeURIComponent(appId)}/profile`),
+
+  // Phase 10: Connected accounts (LeetCode live stats, HR email) & Assessments
+  refreshMyLeetcode: () =>
+    request<{
+      stats: {
+        username: string; profile_url: string; total_solved: number;
+        easy: number; medium: number; hard: number; ranking: number | null;
+        contest_rating: number | null; contest_attended: number;
+        languages: { language: string; solved: number }[];
+        recent_accepted: { title: string; url: string; timestamp: string | null }[];
+        source: string; fetched_at: string; cached?: boolean;
+      };
+    }>("/api/career/profile/leetcode/refresh", { method: "POST" }),
+
+  hrFetchCandidateLeetcode: (appId: string) =>
+    request<{
+      stats: {
+        username: string; profile_url: string; total_solved: number;
+        easy: number; medium: number; hard: number; ranking: number | null;
+        contest_rating: number | null; contest_attended: number;
+        languages: { language: string; solved: number }[];
+        recent_accepted: { title: string; url: string; timestamp: string | null }[];
+        source: string; fetched_at: string; cached?: boolean;
+      };
+    }>(`/api/hr/applications/${encodeURIComponent(appId)}/leetcode`),
+
+  hrEmailCandidate: (appId: string, subject: string, body: string) =>
+    request<{
+      email_sent: boolean;
+      provider_status: string;
+      in_app_notified: boolean;
+      to_email: string | null;
+      mailto_url: string | null;
+    }>(`/api/hr/applications/${encodeURIComponent(appId)}/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subject, body }),
+    }),
+
+  hrListAssessments: () =>
+    request<{
+      assessments: {
+        id: string; job_id: string | null; title: string; description: string;
+        duration_minutes: number; pass_score: number; status: "draft" | "open" | "closed"; created_at: string;
+      }[];
+    }>("/api/hr/assessments"),
+
+  hrCreateAssessment: (payload: {
+    title: string;
+    description: string;
+    job_id?: string | null;
+    duration_minutes: number;
+    pass_score: number;
+    status: "draft" | "open" | "closed";
+    questions: {
+      kind: "mcq" | "coding" | "short_answer";
+      prompt: string;
+      options: string[];
+      correct_option_index: number | null;
+      starter_code: string;
+      language: "python" | "javascript" | "cpp" | "java" | "sql" | "text";
+      external_url: string;
+      rubric: string;
+      points: number;
+    }[];
+  }) =>
+    request<{ assessment: { id: string; title: string }; question_count: number }>("/api/hr/assessments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  hrUpdateAssessmentStatus: (assessmentId: string, status: "draft" | "open" | "closed") =>
+    request<{ assessment: Record<string, unknown> }>(`/api/hr/assessments/${encodeURIComponent(assessmentId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    }),
+
+  hrAssignAssessment: (assessmentId: string, studentId: string, applicationId?: string) =>
+    request<{ assignment: Record<string, unknown> }>(`/api/hr/assessments/${encodeURIComponent(assessmentId)}/assign`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ student_id: studentId, application_id: applicationId ?? null }),
+    }),
+
+  hrListSubmissions: (assessmentId: string) =>
+    request<{
+      questions: {
+        id: string; order_no: number; kind: "mcq" | "coding" | "short_answer";
+        prompt: string; options_json: string[]; starter_code: string; language: string;
+        external_url: string; points: number; correct_option_index: number | null; rubric: string;
+      }[];
+      submissions: {
+        id: string; student_id: string; answers_json: Record<string, string>;
+        auto_score: number; manual_score: number | null; total_score: number;
+        hr_feedback: string; status: "submitted" | "graded"; submitted_at: string; graded_at: string | null;
+      }[];
+      assignments: { id: string; student_id: string; status: string }[];
+    }>(`/api/hr/assessments/${encodeURIComponent(assessmentId)}/submissions`),
+
+  hrGradeSubmission: (submissionId: string, manualScore: number, hrFeedback: string) =>
+    request<{ submission: Record<string, unknown> }>(`/api/hr/submissions/${encodeURIComponent(submissionId)}/grade`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ manual_score: manualScore, hr_feedback: hrFeedback }),
+    }),
+
+  listMyAssessments: () =>
+    request<{
+      assignments: {
+        id: string; assessment_id: string; status: string; due_at: string | null; created_at: string;
+        assessments: { id: string; title: string; description: string; duration_minutes: number; pass_score: number; status: string };
+        submission: {
+          id: string; auto_score: number; manual_score: number | null; total_score: number;
+          hr_feedback: string; status: "submitted" | "graded"; submitted_at: string;
+        } | null;
+      }[];
+    }>("/api/career/assessments"),
+
+  takeAssessment: (assessmentId: string) =>
+    request<{
+      assessment: { id: string; title: string; description: string; duration_minutes: number; pass_score: number; status: string };
+      questions: {
+        id: string; order_no: number; kind: "mcq" | "coding" | "short_answer";
+        prompt: string; options_json: string[]; starter_code: string; language: string;
+        external_url: string; points: number;
+      }[];
+    }>(`/api/career/assessments/${encodeURIComponent(assessmentId)}/take`),
+
+  submitAssessment: (assessmentId: string, answers: Record<string, string>) =>
+    request<{ submission: { id: string; auto_score: number; total_score: number; status: string } }>(
+      `/api/career/assessments/${encodeURIComponent(assessmentId)}/submit`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers }),
+      }
+    ),
 
   hrExportApplicantsCsv: async (jobId: string, status = "") => {
     const supaToken = supabaseTokenGetter ? supabaseTokenGetter() : null;
