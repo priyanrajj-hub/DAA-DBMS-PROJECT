@@ -115,6 +115,10 @@ def test_full_career_platform_end_to_end_flow(monkeypatch):
             return Resp(200, {"keys": [es_jwk]})
         if "remotive.com" in url:
             return Resp(200, {"jobs": [{"title": "Backend Engineer", "company_name": "Acme", "url": "https://remotive.com/jobs/1", "description": "python sql docker fastapi"}]})
+        if "jobicy.com" in url:
+            return Resp(200, {"jobs": []})
+        if "arbeitnow.com" in url:
+            return Resp(200, {"data": []})
         if "ec.europa.eu/esco" in url:
             return Resp(200, {"_embedded": {"results": [{"title": "develop software"}]}})
         if url == "https://api.github.com/repos/octo/allociq":

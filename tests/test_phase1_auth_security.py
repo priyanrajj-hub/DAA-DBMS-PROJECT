@@ -166,6 +166,10 @@ def supabase_env(monkeypatch):
             return _FakeResponse(200, list(profiles_db.values()))
         if url.endswith("/rest/v1/career_audit_log"):
             return _FakeResponse(200, [{"id": 1, "actor_role": "admin", "action": "SET_USER_ROLE", "entity_type": "profiles", "entity_id": HR_ID, "detail": {}, "created_at": "2026-12-14T00:00:00Z"}])
+        if "jobicy.com" in url:
+            return _FakeResponse(200, {"jobs": []})
+        if "arbeitnow.com" in url:
+            return _FakeResponse(200, {"data": []})
         if url.startswith("https://remotive.com/api/remote-jobs"):
             return _FakeResponse(
                 200,
@@ -323,7 +327,7 @@ def test_career_analyze_auth_rate_limit_consent_and_url_safety(supabase_env, mon
         assert res.status_code == 200
         body = res.json()
         assert body["is_estimate"] is True
-        assert body["attribution"]["source"] == "Remotive"
+        assert body["attribution"]["source"] == "Jobicy, Arbeitnow & Remotive"
         assert all(j["url"].startswith("https://") for j in body["jobs"])
         assert len(body["jobs"]) == 1  # javascript: URL stripped
         assert body["review"] is None

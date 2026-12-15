@@ -347,7 +347,7 @@ In addition to the SQLite 3NF allocation engine and SQL Console, AllocIQ runs a 
 - [PR #4](https://github.com/priyanrajj-hub/DAA-DBMS-PROJECT/pull/4): Direct HR calling (`tel:`, WebRTC, Jitsi), live 5-signal candidate scan, LinkedIn PDF/text export audit & ATS improvement plan (`0012`)
 
 ### Data Source Licenses & Attribution
-- **Remotive**: Powered by Remotive — live remote jobs linked directly to original listings; cached 6h (`<= 4` requests/day per query).
+- **Remotive / Jobicy / Arbeitnow**: Real live jobs aggregated from official public APIs (linked directly to original listings; cached 6h, zero scraping).
 - **LeetCode Public GraphQL**: Live public problem-solving stats fetched on demand with 6h caching; LinkedIn & Instagram use validated profile links or user-uploaded exports only (zero scraping).
 - **O\*NET Database**: *Includes information from the O\*NET Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). Used under the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/). O\*NET® is a trademark of USDOL/ETA. AllocIQ modified/summarized this subset; USDOL/ETA has not approved, endorsed, or tested these modifications.*
 - **ESCO**: *This service uses the ESCO classification of the European Commission* (Commission Decision 2011/833/EU).

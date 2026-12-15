@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from core.auth import AuthUser, get_current_user
 from core.career.ats_scorer import find_skills, score_resume_detailed
 from core.career.candidate_scan import audit_linkedin_export
-from core.career.market_data import ATTRIBUTIONS, fetch_remotive_jobs
+from core.career.market_data import ATTRIBUTIONS, fetch_live_market_jobs, fetch_remotive_jobs
 from core.career.resume_parser import MAX_RESUME_BYTES, parse_resume_bytes, redact_pii
 from core.config import GEMINI_CHAT_MODEL, get_supabase_anon_key, get_supabase_url
 from core.rate_limit import client_ip_key, enforce_rate_limit
@@ -33,22 +33,79 @@ def _is_safe_https_url(raw: str | None) -> bool:
 
 
 def live_jobs(role: str) -> list[dict]:
-    """Unified 6h persistent-cache wrapper around Remotive (respects <= 4 req/day rule)."""
-    return fetch_remotive_jobs(role)
+    """Unified 6h persistent-cache wrapper across Jobicy + Arbeitnow + Remotive (~350–400 real listings)."""
+    jobs, _counts, _pool = fetch_live_market_jobs(role)
+    return jobs if jobs else fetch_remotive_jobs(role)
+
+
+@public_router.get("/live-jobs")
+def get_public_live_jobs(
+    request: Request,
+    role: str = "",
+    source: str = "",
+    remote_only: bool = False,
+    limit: int = 24,
+):
+    """Public real-world job feed aggregating Jobicy, Arbeitnow & Remotive (cached 6h, zero scraping)."""
+    enforce_rate_limit(client_ip_key(request), "public_live_jobs", limit=30, window_seconds=3600)
+    capped_limit = max(1, min(limit, 60))
+    jobs, source_counts, total_pool = fetch_live_market_jobs(
+        role[:60],
+        source=source.strip().lower(),
+        remote_only=remote_only,
+    )
+    return {
+        "jobs": [
+            {
+                "title": j["title"],
+                "company": j["company_name"],
+                "company_logo": j.get("company_logo") or "",
+                "location": j.get("location") or "Remote",
+                "remote": bool(j.get("remote")),
+                "salary": j.get("salary") or "",
+                "tags": j.get("tags") or [],
+                "source": j.get("source") or "remotive",
+                "url": j["url"],
+                "description_excerpt": str(j.get("description") or "")[:900],
+            }
+            for j in jobs[:capped_limit]
+            if _is_safe_https_url(j.get("url"))
+        ],
+        "matched_count": len(jobs),
+        "total_pool_size": total_pool,
+        "source_counts": source_counts,
+        "attributions": [ATTRIBUTIONS["jobicy"], ATTRIBUTIONS["arbeitnow"], ATTRIBUTIONS["remotive"]],
+    }
 
 
 @public_router.get("/remote-jobs")
 def get_public_remote_jobs(request: Request, role: str = "software developer"):
-    """Public unauthenticated sample preview of live Remotive listings (with attribution & direct links)."""
+    """Public unauthenticated sample preview of live real-world listings (with attribution & direct links)."""
     enforce_rate_limit(client_ip_key(request), "public_remotive_preview", limit=20, window_seconds=3600)
-    jobs = live_jobs(role)[:6]
+    jobs, source_counts, total_pool = fetch_live_market_jobs(role[:60], remote_only=True)
+    if not jobs:
+        jobs = fetch_remotive_jobs(role)
     return {
         "jobs": [
-            {"title": j["title"], "company": j["company_name"], "url": j["url"]}
-            for j in jobs
+            {
+                "title": j["title"],
+                "company": j["company_name"],
+                "location": j.get("location") or "Remote",
+                "salary": j.get("salary") or "",
+                "source": j.get("source") or "remotive",
+                "url": j["url"],
+            }
+            for j in jobs[:6]
             if _is_safe_https_url(j.get("url"))
         ],
-        "attribution": ATTRIBUTIONS["remotive"],
+        "total_pool_size": total_pool,
+        "source_counts": source_counts,
+        "attribution": {
+            "name": "Jobicy, Arbeitnow & Remotive",
+            "license": "Public API Terms (6h cache, direct employer links)",
+            "text": f"Live real-world pool ({total_pool}+ postings) from Jobicy, Arbeitnow & Remotive — click any role to apply on its original listing.",
+            "url": "https://jobicy.com",
+        },
     }
 
 
@@ -223,7 +280,7 @@ def analyze(
         "estimated_without_jd": scored["estimated_without_jd"],
         "analyzed_from_saved_resume": analyzed_from_saved,
         "jobs_analyzed": len(jobs),
-        "attribution": {"source": "Remotive", "url": "https://remotive.com"},
+        "attribution": {"source": "Jobicy, Arbeitnow & Remotive", "url": "https://jobicy.com"},
         "file_meta": file_meta,
         "breakdown": scored["breakdown"],
         "improvement_plan": scored["improvement_plan"],
