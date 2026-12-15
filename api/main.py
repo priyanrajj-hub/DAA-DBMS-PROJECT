@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 import os
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -64,7 +64,7 @@ async def ensure_db_ready(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
     if request.url.path.startswith(
-        ("/api/security", "/api/ai", "/api/career", "/api/admin", "/api/export")
+        ("/api/security", "/api/ai", "/api/career", "/api/admin", "/api/hr", "/api/export")
     ):
         response.headers.setdefault("Cache-Control", "no-store")
     return response
@@ -117,6 +117,8 @@ if FRONTEND_DIST_DIR.exists() and (FRONTEND_DIST_DIR / "index.html").exists():
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def serve_spa(full_path: str):
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="API endpoint not found.")
         candidate = FRONTEND_DIST_DIR / full_path
         if full_path and candidate.is_file():
             return FileResponse(str(candidate))

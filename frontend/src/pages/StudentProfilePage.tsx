@@ -406,7 +406,7 @@ export function StudentProfilePage({
                 <button
                   type="button"
                   aria-label={`Remove skill ${s.skill_name}`}
-                  onClick={() => void api.deleteProfileSkill(s.id).then(load)}
+                  onClick={() => void api.deleteProfileSkill(s.id).then(load).catch((e) => pushToast("error", "Delete Failed", e instanceof Error ? e.message : "Failed."))}
                   className="text-zinc-400 hover:text-rose-600"
                 >
                   ×
@@ -448,7 +448,7 @@ export function StudentProfilePage({
                 <p className="font-semibold">{ed.degree}{ed.field_of_study ? ` · ${ed.field_of_study}` : ""}</p>
                 <p className="text-zinc-500 dark:text-zinc-400">{ed.institution} {ed.start_year || ed.end_year ? `(${ed.start_year ?? ""}–${ed.end_year ?? ""})` : ""} {ed.grade ? `· ${ed.grade}` : ""}</p>
               </div>
-              <button type="button" aria-label={`Delete education ${ed.institution}`} onClick={() => void api.deleteEducation(ed.id).then(load)} className="text-zinc-400 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
+              <button type="button" aria-label={`Delete education ${ed.institution}`} onClick={() => void api.deleteEducation(ed.id).then(load).catch((e) => pushToast("error", "Delete Failed", e instanceof Error ? e.message : "Failed."))} className="text-zinc-400 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
             </div>
           ))}
           <div className="grid grid-cols-2 gap-2">
@@ -487,7 +487,7 @@ export function StudentProfilePage({
                 <p className="font-semibold">{c.title}</p>
                 <p className="text-zinc-500 dark:text-zinc-400">{c.issuer}{c.issued_date ? ` · ${c.issued_date}` : ""}</p>
               </div>
-              <button type="button" aria-label={`Delete certificate ${c.title}`} onClick={() => void api.deleteCertificate(c.id).then(load)} className="text-zinc-400 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
+              <button type="button" aria-label={`Delete certificate ${c.title}`} onClick={() => void api.deleteCertificate(c.id).then(load).catch((e) => pushToast("error", "Delete Failed", e instanceof Error ? e.message : "Failed."))} className="text-zinc-400 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
             </div>
           ))}
           <div className="grid grid-cols-2 gap-2">
@@ -521,7 +521,7 @@ export function StudentProfilePage({
               {pr.description && <p className="text-zinc-600 dark:text-zinc-400">{pr.description}</p>}
               <p className="text-[11px] text-zinc-500">{pr.tech_stack.join(", ")}</p>
             </div>
-            <button type="button" aria-label={`Delete project ${pr.title}`} onClick={() => void api.deleteProject(pr.id).then(load)} className="text-zinc-400 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
+            <button type="button" aria-label={`Delete project ${pr.title}`} onClick={() => void api.deleteProject(pr.id).then(load).catch((e) => pushToast("error", "Delete Failed", e instanceof Error ? e.message : "Failed."))} className="text-zinc-400 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
           </div>
         ))}
         <div className="grid gap-2 sm:grid-cols-2">

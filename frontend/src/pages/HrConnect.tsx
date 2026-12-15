@@ -241,7 +241,11 @@ export function HrConnect() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => void (peerBlocked ? api.unblockUser(peer) : api.blockUser(peer)).then(loadMeta)}
+                    onClick={() =>
+                      void (peerBlocked ? api.unblockUser(peer) : api.blockUser(peer))
+                        .then(loadMeta)
+                        .catch((e) => pushToast("error", "Action Failed", e instanceof Error ? e.message : "Could not update block list."))
+                    }
                     className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
                   >
                     <Ban className="h-3 w-3" /> {peerBlocked ? "Unblock" : "Block"}
@@ -297,7 +301,11 @@ export function HrConnect() {
                             {m.attachment_path && (
                               <button
                                 type="button"
-                                onClick={() => void api.signChatAttachment(m.attachment_path!).then((r) => window.open(r.url, "_blank", "noopener,noreferrer"))}
+                                onClick={() =>
+                                  void api.signChatAttachment(m.attachment_path!)
+                                    .then((r) => window.open(r.url, "_blank", "noopener,noreferrer"))
+                                    .catch((e) => pushToast("error", "Attachment Failed", e instanceof Error ? e.message : "Could not open attachment."))
+                                }
                                 className="flex items-center gap-1 underline text-[11px] opacity-90"
                               >
                                 <Paperclip className="h-3 w-3" /> {m.attachment_name || "Attachment"}
@@ -416,6 +424,7 @@ export function HrConnect() {
       <VideoCallModal
         open={callOpen}
         roomKey={roomKey}
+        selfId={uid}
         peerName={selectedPeer?.full_name || "Contact"}
         onClose={() => setCallOpen(false)}
         onFallbackJitsi={() => {

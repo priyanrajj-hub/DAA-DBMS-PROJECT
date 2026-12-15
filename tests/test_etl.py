@@ -43,6 +43,8 @@ def test_normalize_branch_and_list():
         assert normalize_branch(raw) == expected
 
     assert len(parse_branch_list("all branches")) == 6
+    assert parse_branch_list(["Computer & Communication", "Electronics & Communication", "Computer Science"], allow_extra=True) == ["CCE", "ECE", "CSE"]
+    assert parse_branch_list("Computer & Communication / Electrical & Electronics", allow_extra=True) == ["CCE", "EEE"]
     assert parse_branch_list("C.S.E / i.t.; e.c.e") == ["CSE", "IT", "ECE"]
 
 

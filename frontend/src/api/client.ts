@@ -57,16 +57,62 @@ export function getStoredAdminToken(): string | null {
   }
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
+export class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "HttpError";
+    this.status = status;
+  }
+}
+
+export function isAuthHttpError(err: unknown): boolean {
+  return err instanceof HttpError && (err.status === 401 || err.status === 403);
+}
+
+function buildAuthHeaders(base?: HeadersInit): Headers {
   const token = getStoredAdminToken();
   const supaToken = supabaseTokenGetter ? supabaseTokenGetter() : null;
-  const headers = new Headers(init?.headers || {});
+  const headers = new Headers(base || {});
   if (token) {
     headers.set("X-Admin-Token", token);
   }
   if (supaToken && !headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${supaToken}`);
   }
+  return headers;
+}
+
+export async function downloadAuthenticatedFile(url: string, fallbackFilename: string): Promise<void> {
+  const res = await fetch(url, { headers: buildAuthHeaders() });
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const errBody = await res.json();
+      if (errBody?.detail) {
+        detail = typeof errBody.detail === "string" ? errBody.detail : JSON.stringify(errBody.detail);
+      }
+    } catch {
+      detail = (await res.text()) || detail;
+    }
+    throw new HttpError(res.status, detail);
+  }
+  const cd = res.headers.get("Content-Disposition") || "";
+  const match = cd.match(/filename="?([^";]+)"?/i);
+  const filename = match?.[1] || fallbackFilename;
+  const blob = await res.blob();
+  const objUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(objUrl);
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const headers = buildAuthHeaders(init?.headers);
   const res = await fetch(url, { ...init, headers });
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
@@ -78,7 +124,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     } catch {
       detail = (await res.text()) || detail;
     }
-    throw new Error(detail);
+    throw new HttpError(res.status, detail);
   }
   return (await res.json()) as T;
 }

@@ -19,7 +19,7 @@ import {
   RotateCcw,
   UploadCloud,
 } from "lucide-react";
-import { api } from "../api/client";
+import { api, isAuthHttpError } from "../api/client";
 import { useToast } from "../components/Toast";
 import { Badge, Card, ErrorState, LoadingState } from "../components/UiPrimitives";
 import type { DataPreviewResponse, DataStudioOverviewResponse } from "../types/api";
@@ -124,7 +124,11 @@ export function DataStudioPage({ onDataReloaded }: { onDataReloaded: () => void 
         onDataReloaded();
       }
     } catch (err) {
-      pushToast("error", "Online dataset load failed", err instanceof Error ? err.message : "Fetch error");
+      if (isAuthHttpError(err)) {
+        pushToast("info", "Admin Sign-In Required", "Sign in as an admin via Career Hub to fetch or load online datasets.");
+      } else {
+        pushToast("error", "Online dataset load failed", err instanceof Error ? err.message : "Fetch error");
+      }
     } finally {
       setWorking(false);
     }

@@ -21,12 +21,14 @@ function buildIceServers(): RTCIceServer[] {
 export function VideoCallModal({
   open,
   roomKey,
+  selfId,
   peerName,
   onClose,
   onFallbackJitsi,
 }: {
   open: boolean;
   roomKey: string;
+  selfId: string;
   peerName: string;
   onClose: () => void;
   onFallbackJitsi: () => void;
@@ -42,14 +44,32 @@ export function VideoCallModal({
   const hasTurn = Boolean(env.VITE_TURN_URL?.trim());
 
   useEffect(() => {
-    if (!open || !supabase || !roomKey) return;
+    if (!open || !supabase || !roomKey || !selfId) return;
     let active = true;
+    let localReady = false;
+    let peerReady = false;
+    let offerSent = false;
+    const isCaller = roomKey.startsWith(`${selfId}-`);
     const pc = new RTCPeerConnection({ iceServers: buildIceServers() });
     pcRef.current = pc;
 
     const channel = supabase.channel(`call:${roomKey}`, {
       config: { broadcast: { self: false } },
     });
+
+    const maybeStartOffer = async () => {
+      if (!active || !isCaller || !localReady || !peerReady || offerSent) return;
+      offerSent = true;
+      try {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await channel.send({ type: "broadcast", event: "offer", payload: offer });
+        if (active) setState("Calling peer…");
+      } catch (err) {
+        offerSent = false;
+        if (active) setError(err instanceof Error ? err.message : "Failed to start call.");
+      }
+    };
 
     const cleanup = () => {
       active = false;
@@ -79,12 +99,27 @@ export function VideoCallModal({
     };
 
     channel
+      .on("broadcast", { event: "ready" }, () => {
+        peerReady = true;
+        if (localReady && !isCaller) {
+          void channel.send({ type: "broadcast", event: "ready", payload: { id: selfId } });
+        }
+        void maybeStartOffer();
+      })
       .on("broadcast", { event: "offer" }, async ({ payload }) => {
         try {
+          if (pc.signalingState !== "stable") {
+            if (!isCaller) {
+              await pc.setLocalDescription({ type: "rollback" });
+            } else {
+              return;
+            }
+          }
           await pc.setRemoteDescription(new RTCSessionDescription(payload as RTCSessionDescriptionInit));
           const ans = await pc.createAnswer();
           await pc.setLocalDescription(ans);
           await channel.send({ type: "broadcast", event: "answer", payload: ans });
+          if (active) setState("Connecting…");
         } catch (err) {
           if (active) setError(err instanceof Error ? err.message : "Failed to answer call.");
         }
@@ -116,10 +151,10 @@ export function VideoCallModal({
           streamRef.current = stream;
           if (localVideoRef.current) localVideoRef.current.srcObject = stream;
           stream.getTracks().forEach((t) => pc.addTrack(t, stream));
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          await channel.send({ type: "broadcast", event: "offer", payload: offer });
+          localReady = true;
+          await channel.send({ type: "broadcast", event: "ready", payload: { id: selfId } });
           setState("Waiting for peer…");
+          void maybeStartOffer();
         } catch (err) {
           if (active) {
             setError(
@@ -132,7 +167,7 @@ export function VideoCallModal({
       });
 
     return cleanup;
-  }, [open, roomKey]);
+  }, [open, roomKey, selfId]);
 
   useEffect(() => {
     if (!open) return;

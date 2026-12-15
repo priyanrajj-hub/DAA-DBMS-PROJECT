@@ -1,24 +1,30 @@
 import { useCallback, useEffect, useState } from "react";
-import { Archive, Download, FileSpreadsheet, Printer } from "lucide-react";
-import { api } from "../api/client";
+import { Archive, Download, FileSpreadsheet, Printer, ShieldAlert } from "lucide-react";
+import { api, downloadAuthenticatedFile, isAuthHttpError } from "../api/client";
+import { useToast } from "../components/Toast";
 import { AlgorithmSelect, Badge, Card, ErrorState, LoadingState } from "../components/UiPrimitives";
 import { CATEGORIES, type AlgorithmName } from "../types/api";
 
 export function ExportPage({
   algorithm,
   onAlgorithmChange,
+  onOpenAuth,
 }: {
   algorithm: AlgorithmName;
   onAlgorithmChange: (alg: AlgorithmName) => void;
+  onOpenAuth?: () => void;
 }) {
+  const { pushToast } = useToast();
   const [report, setReport] = useState<Awaited<ReturnType<typeof api.getExportReportData>> | null>(null);
   const [selectedShortlistOid, setSelectedShortlistOid] = useState<number>(1);
   const [loading, setLoading] = useState(true);
+  const [authBlocked, setAuthBlocked] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadReport = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setAuthBlocked(false);
     try {
       const res = await api.getExportReportData(algorithm);
       setReport(res);
@@ -26,17 +32,58 @@ export function ExportPage({
         setSelectedShortlistOid(res.openings[0].opening_id);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load export data.");
+      if (isAuthHttpError(err)) {
+        setAuthBlocked(true);
+        setError(err instanceof Error ? err.message : "Admin authentication required.");
+      } else {
+        setError(err instanceof Error ? err.message : "Failed to load export data.");
+      }
     } finally {
       setLoading(false);
     }
   }, [algorithm, selectedShortlistOid]);
+
+  const handleDownload = async (url: string, fallback: string) => {
+    try {
+      await downloadAuthenticatedFile(url, fallback);
+    } catch (err) {
+      pushToast("error", "Download Failed", err instanceof Error ? err.message : "Could not download file.");
+    }
+  };
 
   useEffect(() => {
     void loadReport();
   }, [loadReport]);
 
   if (loading) return <LoadingState label="Preparing allocation report & CSV exports..." />;
+  if (authBlocked) {
+    return (
+      <Card className="p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <ShieldAlert className="mt-0.5 h-5 w-5 text-amber-600 dark:text-amber-400" />
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                Admin Sign-In Required for Exports
+              </h2>
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                Allocation rosters, HR shortlists, and drive backups contain student records and require an authenticated administrator account.
+              </p>
+            </div>
+          </div>
+          {onOpenAuth && (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="rounded-lg bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+            >
+              Sign in via Career Hub
+            </button>
+          )}
+        </div>
+      </Card>
+    );
+  }
   if (error || !report) return <ErrorState message={error ?? "Missing report"} onRetry={loadReport} />;
 
   return (
@@ -67,24 +114,24 @@ export function ExportPage({
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">
             {(["ALL", ...CATEGORIES] as const).map((k) => (
-              <a
+              <button
                 key={k}
-                href={`/api/export/csv?kind=${k}&algorithm=${algorithm}`}
-                download
+                type="button"
+                onClick={() => void handleDownload(`/api/export/csv?kind=${k}&algorithm=${algorithm}`, `allociq_${k.toLowerCase()}_${algorithm}.csv`)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
                 <Download className="h-3.5 w-3.5 text-emerald-600" />
                 Download {k} CSV
-              </a>
+              </button>
             ))}
-            <a
-              href="/api/export/snapshot.json"
-              download
+            <button
+              type="button"
+              onClick={() => void handleDownload("/api/export/snapshot.json", "allociq_drive_snapshot.json")}
               className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
             >
               <Archive className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-300" />
               Drive Backup JSON
-            </a>
+            </button>
           </div>
 
           {report.openings.length > 0 && (
@@ -102,14 +149,14 @@ export function ExportPage({
                   </option>
                 ))}
               </select>
-              <a
-                href={`/api/export/shortlist/${selectedShortlistOid}?algorithm=${algorithm}`}
-                download
+              <button
+                type="button"
+                onClick={() => void handleDownload(`/api/export/shortlist/${selectedShortlistOid}?algorithm=${algorithm}`, `shortlist_${selectedShortlistOid}.csv`)}
                 className="inline-flex items-center gap-1 rounded-md bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
               >
                 <Download className="h-3 w-3" />
                 HR Shortlist CSV
-              </a>
+              </button>
             </div>
           )}
         </div>

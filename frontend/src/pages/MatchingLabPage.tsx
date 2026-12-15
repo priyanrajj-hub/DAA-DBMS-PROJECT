@@ -510,12 +510,16 @@ export function MatchingLabPage({
       nodes.push({
         id: "S",
         type: "terminal",
+        width: 112,
+        height: 64,
         position: { x: 10, y: midY - 40 },
         data: { label: "S", sublabel: "Source (cap=1)", kind: "source" } satisfies TerminalData,
       });
       nodes.push({
         id: "T",
         type: "terminal",
+        width: 112,
+        height: 64,
         position: { x: 1040, y: midY - 40 },
         data: {
           label: "T",
@@ -534,6 +538,8 @@ export function MatchingLabPage({
       nodes.push({
         id: `student-${st.student_id}`,
         type: "student",
+        width: 224,
+        height: 56,
         position: { x: 190, y: idx * studentGap },
         data: {
           studentId: st.student_id,
@@ -560,6 +566,8 @@ export function MatchingLabPage({
       nodes.push({
         id: `opening-${op.opening_id}`,
         type: "opening",
+        width: 256,
+        height: 64,
         position: { x: 700, y: idx * openingGap + 12 },
         data: {
           orgName: op.org_name,

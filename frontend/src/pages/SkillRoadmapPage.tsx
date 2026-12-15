@@ -216,7 +216,11 @@ export function SkillRoadmapPage() {
                 <button
                   type="button"
                   aria-label="Delete roadmap"
-                  onClick={() => void api.deleteRoadmap(rm.id).then(loadRoadmaps)}
+                  onClick={() =>
+                    void api.deleteRoadmap(rm.id)
+                      .then(loadRoadmaps)
+                      .catch((err) => pushToast("error", "Delete Failed", err instanceof Error ? err.message : "Could not delete roadmap."))
+                  }
                   className="rounded-md border border-rose-200 p-1.5 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -249,9 +253,11 @@ export function SkillRoadmapPage() {
                         {t.title}
                       </span>
                     </div>
-                    <a href={t.resource_url} target="_blank" rel="noreferrer" className="text-[11px] underline text-zinc-500 shrink-0">
-                      Open
-                    </a>
+                    {isSafeHttpsUrl(t.resource_url) && (
+                      <a href={t.resource_url} target="_blank" rel="noreferrer" className="text-[11px] underline text-zinc-500 shrink-0">
+                        Open
+                      </a>
+                    )}
                   </li>
                 ))}
               </ul>

@@ -87,7 +87,7 @@ export function DashboardPage({
   const partnerSample = opening_fill_rates.slice(0, 6);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0">
       {/* Editorial Campus Overview Header with Real Photography */}
       <Card className="overflow-hidden">
         <div className="grid lg:grid-cols-12">
@@ -373,7 +373,7 @@ export function DashboardPage({
 
       {/* Seat Capacity Matrix + Unplaced Students */}
       <div className="grid gap-6 xl:grid-cols-12">
-        <Card className="p-5 xl:col-span-5">
+        <Card className="min-w-0 p-4 sm:p-5 xl:col-span-5">
           <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
             Opening Capacity Matrix ({category})
           </h3>
@@ -413,8 +413,10 @@ export function DashboardPage({
                     </div>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  <SeatDots filled={op.filled} capacity={op.capacity} />
+                <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+                  <div className="hidden sm:block">
+                    <SeatDots filled={op.filled} capacity={op.capacity} />
+                  </div>
                   <span className="w-10 text-right font-mono text-xs font-semibold tabular-nums">
                     {op.filled}/{op.capacity}
                   </span>
@@ -424,7 +426,7 @@ export function DashboardPage({
           </div>
         </Card>
 
-        <Card className="p-5 xl:col-span-7">
+        <Card className="min-w-0 p-4 sm:p-5 xl:col-span-7">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
@@ -466,7 +468,7 @@ export function DashboardPage({
             />
           ) : (
             <div className="max-h-96 overflow-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-              <table className="w-full text-left text-xs">
+              <table className="min-w-[500px] w-full text-left text-xs">
                 <thead className="sticky top-0 bg-zinc-50 text-[11px] font-medium text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                   <tr>
                     <th className="px-3 py-2.5">Student</th>

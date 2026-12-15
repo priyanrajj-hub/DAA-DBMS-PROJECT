@@ -255,3 +255,20 @@ def test_remotive_feed_filters_unrelated_categories_locally(monkeypatch):
     assert [j["title"] for j in py] == ["Senior Backend Engineer"]
     assert hits["n"] == 1
 
+    # Single incidental description keyword ("data") must NOT match an unrelated role
+    da_jobs = market_data._filter_and_rank_jobs(
+        [
+            {"title": "Tech Lead Rails Engineer", "category": "Software Development", "description": "Build web apps handling customer data"},
+            {"title": "Data Analyst", "category": "Data", "description": "SQL Tableau dashboards"},
+        ],
+        "data analyst",
+    )
+    assert [j["title"] for j in da_jobs] == ["Data Analyst"]
+
+
+def test_unknown_api_path_returns_404_not_spa_html():
+    client = TestClient(app)
+    res = client.get("/api/does-not-exist")
+    assert res.status_code == 404
+    assert "application/json" in res.headers.get("content-type", "")
+

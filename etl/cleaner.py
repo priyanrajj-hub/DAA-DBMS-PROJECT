@@ -107,19 +107,42 @@ def normalize_branch(text: Any, allow_extra: bool = False) -> str | None:
 def parse_branch_list(text: Any, allow_extra: bool = False) -> list[str]:
     """Parse delimited branch lists or 'all branches' into canonical branch codes."""
     if isinstance(text, list):
-        raw_items = [str(x) for x in text]
-        joined = ",".join(raw_items)
-    else:
-        joined = str(text)
+        raw_items = [str(x).strip() for x in text if str(x).strip()]
+        if any("all" in item.lower() for item in raw_items):
+            return list(BRANCHES.keys()) + (list(EXTRA_COLLEGE_BRANCHES.keys()) if allow_extra else [])
+        out: list[str] = []
+        for item in raw_items:
+            # Try exact alias/branch match first so "Computer & Communication" never splits on "&".
+            direct = normalize_branch(item, allow_extra=False)
+            if direct:
+                if direct not in out:
+                    out.append(direct)
+                continue
+            for tok in re.split(r"[/,;|]", item):
+                b = normalize_branch(tok, allow_extra=allow_extra)
+                if b and b not in out:
+                    out.append(b)
+        return out
+
+    joined = str(text or "")
     if "all" in joined.lower():
         if allow_extra:
             return list(BRANCHES.keys()) + list(EXTRA_COLLEGE_BRANCHES.keys())
         return list(BRANCHES.keys())
-    out: list[str] = []
-    for tok in re.split(r"[/,;&|]", joined):
-        b = normalize_branch(tok, allow_extra=allow_extra)
-        if b and b not in out:
-            out.append(b)
+    out = []
+    for tok in re.split(r"[/,;|]", joined):
+        tok = tok.strip()
+        if not tok:
+            continue
+        direct = normalize_branch(tok, allow_extra=False)
+        if direct:
+            if direct not in out:
+                out.append(direct)
+            continue
+        for sub in tok.split("&"):
+            b = normalize_branch(sub, allow_extra=allow_extra)
+            if b and b not in out:
+                out.append(b)
     return out
 
 

@@ -236,15 +236,22 @@ def _filter_and_rank_jobs(jobs: list[dict[str, Any]], norm_role: str) -> list[di
         cat = str(job.get("category") or "").lower()
         desc = str(job.get("description") or "").lower()
         pts = 0
+        title_or_cat_hits = 0
+        desc_hits = 0
         for t in terms:
             pat = re.escape(t)
             if re.search(rf"(?<![a-z0-9]){pat}(?![a-z0-9])", title):
-                pts += 4
+                pts += 6
+                title_or_cat_hits += 1
             elif re.search(rf"(?<![a-z0-9]){pat}(?![a-z0-9])", cat):
-                pts += 3
+                pts += 4
+                title_or_cat_hits += 1
             elif re.search(rf"(?<![a-z0-9]){pat}(?![a-z0-9])", desc):
                 pts += 1
-        if pts > 0:
+                desc_hits += 1
+        # Require a title/category match OR >= 2 distinct role/synonym description matches
+        # so incidental mentions like "data" in a Rails job or "software" in a Sales job are excluded.
+        if title_or_cat_hits >= 1 or desc_hits >= 2:
             scored.append((pts, job))
     scored.sort(key=lambda pair: pair[0], reverse=True)
     return [j for _, j in scored]

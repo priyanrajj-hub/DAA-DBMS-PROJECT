@@ -183,11 +183,11 @@ function AppShell() {
               />
             )}
             {page === "security" && (
-              <SecurityAuditPage onSecurityChanged={setSecurityStatus} />
+              <SecurityAuditPage onSecurityChanged={setSecurityStatus} onOpenAuth={() => setPage("career")} />
             )}
             {page === "admin-roles" && <AdminRolesPage />}
             {page === "export" && (
-              <ExportPage algorithm={algorithm} onAlgorithmChange={setAlgorithm} />
+              <ExportPage algorithm={algorithm} onAlgorithmChange={setAlgorithm} onOpenAuth={() => setPage("career")} />
             )}
           </Suspense>
         </ErrorBoundary>

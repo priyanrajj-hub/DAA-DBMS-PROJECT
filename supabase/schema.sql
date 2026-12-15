@@ -11,3 +11,4 @@
 \i migrations/0007_messaging_interviews.sql
 \i migrations/0008_enhancements.sql
 \i migrations/0009_harden_rpc_grants.sql
+\i migrations/0010_rls_perf_and_fk_indexes.sql
