@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Briefcase, CheckCircle2, Download, ExternalLink, FileText, Plus, ShieldCheck, UserCheck } from "lucide-react";
+import { Briefcase, CheckCircle2, ClipboardCheck, Code2, Copy, Download, ExternalLink, FileText, Mail, Plus, RefreshCw, ShieldCheck, UserCheck } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
 import { isSafeHttpsUrl } from "../lib/supabase";
@@ -30,6 +30,14 @@ export function JobsAndHrPage() {
   const [applicants, setApplicants] = useState<Applicant[]>([]);
   const [expandedProfiles, setExpandedProfiles] = useState<Record<string, CandidateProfile>>({});
   const [loadingProfileId, setLoadingProfileId] = useState<string | null>(null);
+  const [hrAssessments, setHrAssessments] = useState<{ id: string; title: string; status: string }[]>([]);
+  const [assignPick, setAssignPick] = useState<Record<string, string>>({});
+  const [liveLcByApp, setLiveLcByApp] = useState<Record<string, NonNullable<CandidateProfile["connected_accounts"]["leetcode_stats"]>>>({});
+  const [testingLcId, setTestingLcId] = useState<string | null>(null);
+  const [emailOpenId, setEmailOpenId] = useState<string | null>(null);
+  const [emailDrafts, setEmailDrafts] = useState<Record<string, { subject: string; body: string }>>({});
+  const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
+  const [emailResultByApp, setEmailResultByApp] = useState<Record<string, { email_sent: boolean; provider_status: string; mailto_url: string | null }>>({});
   const [statusFilter, setStatusFilter] = useState("");
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [jobDraft, setJobDraft] = useState({ company_name: profile?.company_name || "", title: "", description: "", location: "Remote", work_mode: "remote", salary_range: "", required_skills: "", min_cgpa: "" });
@@ -63,6 +71,9 @@ export function JobsAndHrPage() {
     try {
       const jRes = await api.hrListJobs();
       setHrJobs(jRes.jobs);
+      void api.hrListAssessments()
+        .then((res) => setHrAssessments(res.assessments))
+        .catch(() => setHrAssessments([]));
       const nextId = selectedJobId || jRes.jobs[0]?.id || "";
       setSelectedJobId(nextId);
       if (nextId) {
@@ -377,6 +388,177 @@ export function JobsAndHrPage() {
                             </p>
                           )}
                           {cp.career_profile.bio && <p className="text-zinc-700 dark:text-zinc-300">{cp.career_profile.bio}</p>}
+                          {cp.connected_accounts && (() => {
+                            const ca = cp.connected_accounts;
+                            const lcStats = liveLcByApp[a.id] ?? ca.leetcode_stats;
+                            const hasAny = Boolean(ca.contact_email || ca.linkedin_url || ca.instagram_url || ca.leetcode_username || ca.github_url || ca.portfolio_url);
+                            const draft = emailDrafts[a.id] ?? { subject: `Next steps — ${cp.candidate_ref}`, body: "" };
+                            const emailOutcome = emailResultByApp[a.id];
+                            return (
+                              <div className="rounded-lg border border-zinc-200 bg-white p-2.5 space-y-2 dark:border-zinc-800 dark:bg-zinc-950/60">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">Connected Accounts</span>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {ca.contact_email && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void navigator.clipboard.writeText(ca.contact_email).then(() => pushToast("success", "Copied", ca.contact_email)).catch(() => pushToast("error", "Copy Failed", "Could not copy email."))}
+                                        className="inline-flex items-center gap-1 rounded border border-zinc-300 px-2 py-0.5 text-[10px] hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                                      >
+                                        <Copy className="h-2.5 w-2.5" /> {ca.contact_email}
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => setEmailOpenId((prev) => (prev === a.id ? null : a.id))}
+                                      className="inline-flex items-center gap-1 rounded border border-zinc-300 px-2 py-0.5 text-[10px] font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                                    >
+                                      <Mail className="h-2.5 w-2.5" /> Send Email
+                                    </button>
+                                  </div>
+                                </div>
+                                {!hasAny ? (
+                                  <p className="text-zinc-500">No external accounts connected by this candidate yet.</p>
+                                ) : (
+                                  <div className="flex flex-wrap gap-2">
+                                    {isSafeHttpsUrl(ca.linkedin_url) && (
+                                      <a href={ca.linkedin_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border border-zinc-300 px-2 py-0.5 underline hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
+                                        LinkedIn <ExternalLink className="h-2.5 w-2.5" />
+                                      </a>
+                                    )}
+                                    {isSafeHttpsUrl(ca.instagram_url) && (
+                                      <a href={ca.instagram_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border border-zinc-300 px-2 py-0.5 underline hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
+                                        Instagram <ExternalLink className="h-2.5 w-2.5" />
+                                      </a>
+                                    )}
+                                    {isSafeHttpsUrl(ca.github_url) && (
+                                      <a href={ca.github_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border border-zinc-300 px-2 py-0.5 underline hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
+                                        GitHub <ExternalLink className="h-2.5 w-2.5" />
+                                      </a>
+                                    )}
+                                    {isSafeHttpsUrl(ca.portfolio_url) && (
+                                      <a href={ca.portfolio_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border border-zinc-300 px-2 py-0.5 underline hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
+                                        Portfolio <ExternalLink className="h-2.5 w-2.5" />
+                                      </a>
+                                    )}
+                                    {ca.leetcode_username && (
+                                      <div className="inline-flex items-center gap-1">
+                                        {isSafeHttpsUrl(ca.leetcode_url) && (
+                                          <a href={ca.leetcode_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-amber-800 underline dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                                            <Code2 className="h-2.5 w-2.5" /> LeetCode ({ca.leetcode_username})
+                                          </a>
+                                        )}
+                                        <button
+                                          type="button"
+                                          disabled={testingLcId === a.id}
+                                          onClick={() => {
+                                            setTestingLcId(a.id);
+                                            void api.hrFetchCandidateLeetcode(a.id)
+                                              .then((res) => {
+                                                setLiveLcByApp((prev) => ({ ...prev, [a.id]: res.stats }));
+                                                pushToast("success", "LeetCode Verified", `${res.stats.total_solved} solved (E:${res.stats.easy} M:${res.stats.medium} H:${res.stats.hard}).`);
+                                              })
+                                              .catch((err) => pushToast("error", "LeetCode Test Failed", err instanceof Error ? err.message : "Could not fetch stats."))
+                                              .finally(() => setTestingLcId(null));
+                                          }}
+                                          className="inline-flex items-center gap-1 rounded border border-zinc-300 px-2 py-0.5 text-[10px] font-medium hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                                        >
+                                          <RefreshCw className={`h-2.5 w-2.5 ${testingLcId === a.id ? "animate-spin" : ""}`} />
+                                          {testingLcId === a.id ? "Testing…" : "Test Live Stats"}
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                                {lcStats && (
+                                  <div className="rounded bg-zinc-50 px-2 py-1.5 text-[10px] text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+                                    <strong>LeetCode Live:</strong> {lcStats.total_solved} solved (E {lcStats.easy} · M {lcStats.medium} · H {lcStats.hard})
+                                    {lcStats.ranking != null && ` · Rank #${lcStats.ranking.toLocaleString()}`}
+                                    {lcStats.contest_rating != null && ` · Rating ${lcStats.contest_rating}`}
+                                    {lcStats.languages.length > 0 && ` · Top: ${lcStats.languages.slice(0, 3).map((l) => l.language).join(", ")}`}
+                                  </div>
+                                )}
+                                {emailOpenId === a.id && (
+                                  <div className="space-y-1.5 border-t border-zinc-200 pt-2 dark:border-zinc-800">
+                                    <input
+                                      className={inputCls}
+                                      placeholder="Email subject"
+                                      value={draft.subject}
+                                      onChange={(e) => setEmailDrafts((prev) => ({ ...prev, [a.id]: { ...draft, subject: e.target.value } }))}
+                                    />
+                                    <textarea
+                                      rows={2}
+                                      className={inputCls}
+                                      placeholder="Message to candidate (also creates an in-app notification)…"
+                                      value={draft.body}
+                                      onChange={(e) => setEmailDrafts((prev) => ({ ...prev, [a.id]: { ...draft, body: e.target.value } }))}
+                                    />
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <button
+                                        type="button"
+                                        disabled={sendingEmailId === a.id || draft.subject.trim().length < 3 || draft.body.trim().length < 5}
+                                        onClick={() => {
+                                          setSendingEmailId(a.id);
+                                          void api.hrEmailCandidate(a.id, draft.subject, draft.body)
+                                            .then((res) => {
+                                              setEmailResultByApp((prev) => ({ ...prev, [a.id]: res }));
+                                              pushToast(
+                                                res.email_sent ? "success" : "info",
+                                                res.email_sent ? "Email Sent" : "Notified In-App",
+                                                res.email_sent
+                                                  ? "Email sent via Resend and candidate notified."
+                                                  : "In-app notification sent. Email provider isn't configured — use the mailto link below."
+                                              );
+                                            })
+                                            .catch((err) => pushToast("error", "Send Failed", err instanceof Error ? err.message : "Failed."))
+                                            .finally(() => setSendingEmailId(null));
+                                        }}
+                                        className="rounded bg-zinc-900 px-2.5 py-1 text-[10px] font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+                                      >
+                                        {sendingEmailId === a.id ? "Sending…" : "Send Message"}
+                                      </button>
+                                      {ca.contact_email && (
+                                        <a href={`mailto:${encodeURIComponent(ca.contact_email)}`} className="text-[10px] underline text-zinc-600 dark:text-zinc-400">
+                                          Open mail client
+                                        </a>
+                                      )}
+                                      {emailOutcome && !emailOutcome.email_sent && emailOutcome.mailto_url && (
+                                        <a href={emailOutcome.mailto_url} className="text-[10px] font-medium underline text-amber-700 dark:text-amber-400">
+                                          Send via mailto: (Resend not configured)
+                                        </a>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+                                {hrAssessments.length > 0 && (
+                                  <div className="flex flex-wrap items-center gap-1.5 border-t border-zinc-200 pt-2 dark:border-zinc-800">
+                                    <ClipboardCheck className="h-3.5 w-3.5 text-zinc-500" />
+                                    <select
+                                      aria-label="Select assessment to assign"
+                                      className="rounded border border-zinc-300 bg-white px-2 py-1 text-[10px] dark:border-zinc-700 dark:bg-zinc-950"
+                                      value={assignPick[a.id] ?? hrAssessments[0]?.id ?? ""}
+                                      onChange={(e) => setAssignPick((prev) => ({ ...prev, [a.id]: e.target.value }))}
+                                    >
+                                      {hrAssessments.map((asm) => <option key={asm.id} value={asm.id}>{asm.title} ({asm.status})</option>)}
+                                    </select>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const asmId = assignPick[a.id] ?? hrAssessments[0]?.id;
+                                        if (!asmId) return;
+                                        void api.hrAssignAssessment(asmId, cp.student_id, a.id)
+                                          .then(() => pushToast("success", "Assessment Assigned", "Candidate notified to take the test in Assessments."))
+                                          .catch((err) => pushToast("error", "Assign Failed", err instanceof Error ? err.message : "Could not assign."));
+                                      }}
+                                      className="rounded border border-zinc-300 px-2 py-1 text-[10px] font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                                    >
+                                      Assign Assessment
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
                           {cp.cover_note && (
                             <p className="italic text-zinc-600 dark:text-zinc-400">Cover note: &ldquo;{cp.cover_note}&rdquo;</p>
                           )}

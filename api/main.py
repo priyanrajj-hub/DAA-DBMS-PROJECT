@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from api.routes import (
     admin,
     ai,
+    assessments,
     auth,
     career,
     comms,
@@ -90,6 +91,7 @@ app.include_router(profile.router)
 app.include_router(roadmap.router)
 app.include_router(portfolio.router)
 app.include_router(hr.router)
+app.include_router(assessments.router)
 app.include_router(comms.router)
 app.include_router(career.router)
 app.include_router(career.public_router)

@@ -8,6 +8,7 @@ import { isSafeHttpsUrl } from "../lib/supabase";
 import { Badge, Card, EmptyState, ErrorState, LoadingState } from "../components/UiPrimitives";
 import { AuthPanel } from "./AuthPanel";
 
+const AssessmentsPage = lazy(() => import("./AssessmentsPage").then((m) => ({ default: m.AssessmentsPage })));
 const HrConnect = lazy(() => import("./HrConnect").then((m) => ({ default: m.HrConnect })));
 const JobsAndHrPage = lazy(() => import("./JobsAndHrPage").then((m) => ({ default: m.JobsAndHrPage })));
 const PortfolioReviewPage = lazy(() => import("./PortfolioReviewPage").then((m) => ({ default: m.PortfolioReviewPage })));
@@ -24,6 +25,7 @@ const CAREER_TABS = [
   ["roadmap", "Skill Gap & Roadmap"],
   ["portfolio", "Portfolio Audit"],
   ["jobs", "Jobs & HR"],
+  ["assessments", "Assessments"],
   ["profile", "Profile & Resumes"],
   ["hr", "HR Connect"],
 ] as const;
@@ -246,6 +248,7 @@ export function CareerPage() {
           {tab === "roadmap" && <SkillRoadmapPage />}
           {tab === "portfolio" && <PortfolioReviewPage />}
           {tab === "jobs" && <JobsAndHrPage />}
+          {tab === "assessments" && <AssessmentsPage />}
           {tab === "hr" && <HrConnect />}
           </Suspense>
           {tab === "ats" && (

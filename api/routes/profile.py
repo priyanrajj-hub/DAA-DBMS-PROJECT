@@ -8,6 +8,11 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from core.auth import AuthUser, get_current_user
+from core.career.leetcode import (
+    normalize_contact_email,
+    normalize_instagram_url,
+    normalize_leetcode_username,
+)
 from core.career.resume_parser import MAX_RESUME_BYTES, parse_resume_bytes, redact_pii
 from core.rate_limit import enforce_rate_limit
 from core.supabase_client import (
@@ -50,6 +55,9 @@ class ProfileUpdateBody(BaseModel):
     bio: str = Field("", max_length=800)
     location: str = Field("", max_length=80)
     linkedin_url: str = Field("", max_length=300)
+    instagram_url: str = Field("", max_length=300)
+    leetcode_username: str = Field("", max_length=160)
+    contact_email: str = Field("", max_length=160)
     open_to_hr_contact: bool = False
 
 
@@ -121,6 +129,10 @@ def get_full_profile(user: AuthUser = Depends(get_current_user)):
             "bio": "",
             "location": "",
             "linkedin_url": "",
+            "instagram_url": "",
+            "leetcode_username": "",
+            "contact_email": "",
+            "leetcode_stats_json": None,
             "open_to_hr_contact": False,
         },
         "educations": educations,
@@ -138,6 +150,12 @@ def update_full_profile(payload: ProfileUpdateBody, user: AuthUser = Depends(get
     portfolio_url = _check_https_url(payload.portfolio_url, "Portfolio URL")
     github_url = _check_https_url(payload.github_url, "GitHub URL", required_host="github.com")
     linkedin_url = _check_https_url(payload.linkedin_url, "LinkedIn URL", required_host="linkedin.com")
+    try:
+        instagram_url = normalize_instagram_url(payload.instagram_url)
+        leetcode_username = normalize_leetcode_username(payload.leetcode_username)
+        contact_email = normalize_contact_email(payload.contact_email)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     rest_request(
         "PATCH",
@@ -169,6 +187,9 @@ def update_full_profile(payload: ProfileUpdateBody, user: AuthUser = Depends(get
             "bio": payload.bio.strip(),
             "location": payload.location.strip(),
             "linkedin_url": linkedin_url,
+            "instagram_url": instagram_url,
+            "leetcode_username": leetcode_username,
+            "contact_email": contact_email,
             "open_to_hr_contact": payload.open_to_hr_contact,
         },
         prefer="resolution=merge-duplicates,return=representation",

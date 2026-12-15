@@ -2,11 +2,14 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Award,
   CheckCircle2,
+  Code2,
   Download,
+  ExternalLink,
   FileText,
   FolderGit2,
   GraduationCap,
   Plus,
+  RefreshCw,
   Save,
   ShieldAlert,
   Sparkles,
@@ -16,6 +19,7 @@ import {
 import { api } from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../components/Toast";
+import { isSafeHttpsUrl } from "../lib/supabase";
 import { Badge, Card, EmptyState, ErrorState, LoadingState } from "../components/UiPrimitives";
 
 export interface ResumeRow {
@@ -89,8 +93,16 @@ export function StudentProfilePage({
     bio: "",
     location: "",
     linkedin_url: "",
+    instagram_url: "",
+    leetcode_username: "",
+    contact_email: "",
     open_to_hr_contact: false,
   });
+  const [leetcodeStats, setLeetcodeStats] = useState<
+    Awaited<ReturnType<typeof api.getFullProfile>>["career_profile"]["leetcode_stats_json"]
+  >(null);
+  const [savedLeetcodeUsername, setSavedLeetcodeUsername] = useState("");
+  const [fetchingLeetcode, setFetchingLeetcode] = useState(false);
   const [aiConsentAt, setAiConsentAt] = useState<string | null>(null);
 
   const [educations, setEducations] = useState<EducationRow[]>([]);
@@ -128,8 +140,13 @@ export function StudentProfilePage({
         bio: cp.bio || "",
         location: cp.location || "",
         linkedin_url: cp.linkedin_url || "",
+        instagram_url: cp.instagram_url || "",
+        leetcode_username: cp.leetcode_username || "",
+        contact_email: cp.contact_email || "",
         open_to_hr_contact: Boolean(cp.open_to_hr_contact),
       });
+      setSavedLeetcodeUsername(cp.leetcode_username || "");
+      setLeetcodeStats(cp.leetcode_stats_json ?? null);
       setAiConsentAt(p.ai_consent_at ?? null);
       setEducations(data.educations);
       setSkills(data.skills);
@@ -166,6 +183,9 @@ export function StudentProfilePage({
         bio: form.bio,
         location: form.location,
         linkedin_url: form.linkedin_url,
+        instagram_url: form.instagram_url,
+        leetcode_username: form.leetcode_username,
+        contact_email: form.contact_email,
         open_to_hr_contact: form.open_to_hr_contact,
       });
       await Promise.all([refreshProfile(), load()]);
@@ -174,6 +194,48 @@ export function StudentProfilePage({
       pushToast("error", "Save Failed", err instanceof Error ? err.message : "Could not save profile.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleFetchLeetcode = async () => {
+    const trimmed = form.leetcode_username.trim();
+    if (!trimmed) {
+      pushToast("error", "Missing Username", "Enter your LeetCode username or profile URL first.");
+      return;
+    }
+    setFetchingLeetcode(true);
+    try {
+      if (trimmed !== savedLeetcodeUsername) {
+        await api.updateFullProfile({
+          full_name: form.full_name,
+          headline: form.headline,
+          portfolio_url: form.portfolio_url,
+          github_url: form.github_url,
+          email_visible: form.email_visible,
+          ai_consent: form.ai_consent,
+          branch: form.branch,
+          degree: form.degree,
+          grad_year: form.grad_year ? Number(form.grad_year) : null,
+          cgpa: form.cgpa ? Number(form.cgpa) : null,
+          bio: form.bio,
+          location: form.location,
+          linkedin_url: form.linkedin_url,
+          instagram_url: form.instagram_url,
+          leetcode_username: trimmed,
+          contact_email: form.contact_email,
+          open_to_hr_contact: form.open_to_hr_contact,
+        });
+        setSavedLeetcodeUsername(trimmed);
+      }
+      const res = await api.refreshMyLeetcode();
+      setLeetcodeStats(res.stats);
+      setForm((prev) => ({ ...prev, leetcode_username: res.stats.username }));
+      setSavedLeetcodeUsername(res.stats.username);
+      pushToast("success", "LeetCode Verified", `Synced ${res.stats.total_solved} solved problems for @${res.stats.username}.`);
+    } catch (err) {
+      pushToast("error", "LeetCode Fetch Failed", err instanceof Error ? err.message : "Could not verify LeetCode profile.");
+    } finally {
+      setFetchingLeetcode(false);
     }
   };
 
@@ -285,6 +347,114 @@ export function StudentProfilePage({
               <span className="text-zinc-500 dark:text-zinc-400">Portfolio URL (https://…)</span>
               <input className={inputCls} value={form.portfolio_url} placeholder="https://yoursite.dev" onChange={(e) => setForm({ ...form, portfolio_url: e.target.value })} />
             </label>
+          </div>
+
+          <div className="space-y-3 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+            <div>
+              <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                Connected Accounts for HR Testing
+              </h4>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Shared only with verified HR when you apply or opt in. LinkedIn &amp; Instagram use validated profile links (zero scraping); LeetCode pulls live stats via public GraphQL.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <label className="space-y-1 text-xs">
+                <span className="text-zinc-500 dark:text-zinc-400">Contact Email (for HR)</span>
+                <input
+                  className={inputCls}
+                  type="email"
+                  maxLength={160}
+                  value={form.contact_email}
+                  placeholder="you@domain.com"
+                  onChange={(e) => setForm({ ...form, contact_email: e.target.value })}
+                />
+              </label>
+              <label className="space-y-1 text-xs">
+                <span className="text-zinc-500 dark:text-zinc-400">Instagram Handle or URL</span>
+                <input
+                  className={inputCls}
+                  maxLength={120}
+                  value={form.instagram_url}
+                  placeholder="@handle or https://instagram.com/handle"
+                  onChange={(e) => setForm({ ...form, instagram_url: e.target.value })}
+                />
+              </label>
+              <div className="space-y-1 text-xs">
+                <span className="text-zinc-500 dark:text-zinc-400">LeetCode Username or URL</span>
+                <div className="flex gap-1.5">
+                  <input
+                    className={inputCls}
+                    maxLength={120}
+                    value={form.leetcode_username}
+                    placeholder="username or leetcode.com/u/…"
+                    onChange={(e) => setForm({ ...form, leetcode_username: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    disabled={fetchingLeetcode}
+                    onClick={() => void handleFetchLeetcode()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-[11px] font-medium text-zinc-800 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${fetchingLeetcode ? "animate-spin" : ""}`} />
+                    {fetchingLeetcode ? "Fetching…" : "Fetch & Verify"}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {leetcodeStats && (
+              <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs space-y-2 dark:border-zinc-800 dark:bg-zinc-900/50">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Code2 className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                    {isSafeHttpsUrl(leetcodeStats.profile_url) ? (
+                      <a
+                        href={leetcodeStats.profile_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-zinc-900 underline hover:text-zinc-700 dark:text-zinc-100"
+                      >
+                        LeetCode: {leetcodeStats.username}
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    ) : (
+                      <span className="font-semibold">LeetCode: {leetcodeStats.username}</span>
+                    )}
+                    <Badge tone="emerald">{leetcodeStats.total_solved} solved</Badge>
+                    <Badge tone="slate">E {leetcodeStats.easy}</Badge>
+                    <Badge tone="amber">M {leetcodeStats.medium}</Badge>
+                    <Badge tone="rose">H {leetcodeStats.hard}</Badge>
+                  </div>
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                    {leetcodeStats.source} · {new Date(leetcodeStats.fetched_at).toLocaleString()}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-600 dark:text-zinc-400">
+                  {leetcodeStats.ranking != null && <span>Global rank: <strong>#{leetcodeStats.ranking.toLocaleString()}</strong></span>}
+                  {leetcodeStats.contest_rating != null && <span>Contest rating: <strong>{leetcodeStats.contest_rating}</strong> ({leetcodeStats.contest_attended} contests)</span>}
+                  {leetcodeStats.languages.length > 0 && (
+                    <span>
+                      Top languages: {leetcodeStats.languages.slice(0, 4).map((l) => `${l.language} (${l.solved})`).join(", ")}
+                    </span>
+                  )}
+                </div>
+                {leetcodeStats.recent_accepted.length > 0 && (
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+                    <span className="text-zinc-500 dark:text-zinc-400">Recent AC:</span>
+                    {leetcodeStats.recent_accepted.slice(0, 3).map((r) => (
+                      isSafeHttpsUrl(r.url) ? (
+                        <a key={r.url} href={r.url} target="_blank" rel="noreferrer" className="underline text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-white">
+                          {r.title}
+                        </a>
+                      ) : (
+                        <span key={r.title}>{r.title}</span>
+                      )
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <label className="block space-y-1 text-xs">
