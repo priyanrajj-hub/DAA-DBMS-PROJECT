@@ -5,8 +5,8 @@
 [![React + TypeScript](https://img.shields.io/badge/Frontend-React%20%2B%20TypeScript-3178C6?style=for-the-badge&logo=react&logoColor=white)](#architecture)
 [![SQLite 3NF + Vector DB](https://img.shields.io/badge/Database-SQLite%203NF%20%2B%20Vector%20DB-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](#database-design-3nf-schema--er-diagram)
 
-> **Live Vercel App**: [`https://allociq.vercel.app`](https://allociq.vercel.app) *(team SSO protection is enabled by default on Vercel; sign in with Vercel or adjust Deployment Protection in Vercel Project Settings for public unauthenticated access)*  
-> **DBMS + DAA Course & Portfolio Project** · Full-stack college allocation engine assigning ~150 students across **Placements**, **Internships**, and **Faculty Projects** under seat capacities, multi-criteria eligibility rules, and two-sided preferences.
+> **Live Vercel App**: [`https://allociq.vercel.app`](https://allociq.vercel.app)  
+> **DBMS + DAA + Career Platform** · Full-stack college allocation engine assigning ~150 students across **Placements**, **Internships**, and **Faculty Projects** under seat capacities and multi-criteria rules — extended with a **Supabase-backed Career Platform** (ATS estimator & improvement plan, skill gap roadmaps, GitHub/portfolio/LinkedIn-PDF audits, LeetCode live stats, HR workspace with live multi-signal candidate scan, assessments, messaging, and 1-click calls).
 
 AllocIQ ingests deliberately messy ("unstructured") student CSVs and opening JSONs—or **live real-world placement CSVs fetched directly from GitHub/URLs**—into a **3NF SQLite database** guarded by **capacity triggers**, enriches openings with **real company logos, domains, roles, locations, and CTC/stipend metadata**, indexes cohorts, openings, solver metrics, and ETL audit logs in an embedded **SQLite Vector DB (`rag_chunks`)**, models allocation as a **capacitated bipartite flow network** solved by **6 pure-Python algorithms** (zero `networkx` or `ortools` in core algorithms), and presents a clean **10-screen editorial React Flow workbench** featuring **Pipeline Intelligence** what-if simulations, a **RAG + Read-Only SQL Placement Advisor**, and a **step-through augmenting path visualizer**.
 
@@ -34,11 +34,18 @@ flowchart LR
 ```text
 DAA-DBMS-PROJECT/
 ├── api/                     # FastAPI app, Pydantic schemas, modular route handlers
-│   ├── main.py              # Lifespan auto-seeding + CORS + static SPA serving
+│   ├── main.py              # Lifespan auto-seeding + security headers + JSON 404 + SPA serving
 │   ├── schemas.py
-│   └── routes/              # dashboard, data_studio, matching, entities, sql_console, overrides
+│   └── routes/              # Core matching/SQL + auth, admin, career, profile, roadmap,
+│                            # portfolio, hr, comms, assessments
 ├── core/
 │   ├── config.py            # Canonical skill/branch alias dictionaries & paths
+│   ├── auth.py              # Supabase JWKS/HS256 JWT verification & DB-backed RBAC
+│   ├── rate_limit.py        # Atomic Postgres RPC rate limiting (with local fallback)
+│   ├── supabase_client.py   # PostgREST & Storage signed-URL helpers
+│   ├── career/              # ATS scorer + improvement plan, resume parser, market data,
+│   │                        # LeetCode GraphQL, GitHub/portfolio reviewer, candidate scan,
+│   │                        # LinkedIn PDF auditor, bias-free ranker, .ics & email helpers
 │   ├── ai/                  # Embedded SQLite Vector DB, Pipeline Intelligence & RAG Agent
 │   │   ├── vector_store.py  # rag_chunks 256-d hybrid vector + lexical search & indexing
 │   │   ├── intelligence.py  # Unplaced root-cause diagnostics & counterfactual MCMF simulator
@@ -48,6 +55,11 @@ DAA-DBMS-PROJECT/
 │       ├── solvers.py       # Greedy, Ford-Fulkerson (+ step tracer), EK, Dinic, MCMF, GS
 │       ├── evaluator.py     # Validation, blocking pairs count, metrics
 │       └── benchmark.py     # Scalability benchmark (100 -> 3,200 students)
+├── supabase/
+│   ├── migrations/          # 0001_auth_and_security.sql .. 0012_contact_phone.sql
+│   ├── schema.sql           # Master include script
+│   ├── seed_demo.sql        # Clearly labelled demo seed data
+│   └── tests/rls_test.sql   # Rollback-safe RLS isolation verification script
 ├── db/
 │   └── database.py          # RW & strict read-only (set_authorizer) SQLite connections & seeding
 ├── etl/
@@ -314,21 +326,29 @@ AllocIQ ships ready for **single-project full-stack deployment on Vercel** via [
 
 ---
 
-## Career Platform Extension (Phases 1–8)
+## Career Platform Extension (Phases 1–11, Live on `main`)
 
-In addition to the SQLite 3NF allocation engine and SQL Console, the `feat/career-platform` branch adds a full Supabase-backed Career Platform:
+In addition to the SQLite 3NF allocation engine and SQL Console, AllocIQ runs a Supabase-backed Career Platform (migrations `0001`–`0012` applied live, **69/69 pytest passing**, zero `anon` advisor warnings):
 
-- **Accounts, RBAC & Security (`0001_auth_and_security.sql`)**: `student`, `hr` (`verified` by admin only), and `admin` roles; strict RLS on every table and private storage bucket (`resumes`, `chat-attachments`); FastAPI JWKS/HS256 JWT verification on `/api/career/*`, `/api/hr/*`, `/api/admin/*`; atomic Supabase RPC rate limiting; `AUTH_MODE=supabase` forced on Vercel deployments.
-- **Student Profile & Private Resumes (`0002_student_profile.sql`)**: Education, skills, projects, certificates, HTTPS links, explicit AI-processing consent, versioned private PDF/DOCX/TXT resume storage, and **Delete My Data**.
-- **Resume ATS Estimator (`0003_ats_analyses.sql`)**: PDF/DOCX/TXT parsing with zip-bomb guards, 4-part score breakdown (*Format, Keywords, Impact, Role Match*) with evidence, pasted JD comparison, zero-fabrication bullet rewrite templates, optional consent-gated Gemini review, and score history chart (*estimate only*).
-- **Skill Gap & Weekly Roadmap (`0004_skill_roadmaps.sql`)**: Remotive live jobs (6h persistent cache), O\*NET subset (CC BY 4.0), European Commission ESCO API, and optional official Adzuna India API (env-gated; zero scraping). Generates week-by-week plans using verified free resource links with progress tracking.
-- **Project & Portfolio Review (`0005_portfolio_reviews.sql`)**: GitHub REST repo checks (languages, README, tests, CI, license, commits) + PageSpeed Insights mobile audit + SSRF-safe bounded broken-link checker.
-- **HR Workspace (`0006_hr_workspace.sql`)**: Verified-HR job posting, opt-in applications, private HR notes (invisible to students), status transitions, and explainable bias-free ranking (excludes name, gender, photo, age, address, and college brand; human decides every hire).
-- **Messaging, Interviews & Calls (`0007_messaging_interviews.sql`)**: Realtime chat with unread counts, attachments, block/report controls, timezone-aware `.ics` interview invites, 1:1 WebRTC video calls over Supabase Realtime signaling (TURN env-configurable with Jitsi fallback; `Permissions-Policy: camera=(self), microphone=(self)`), and in-app + optional Resend email notifications.
+- **Accounts, RBAC & Security (`0001`, `0009`, `0010`)**: `student`, `hr` (admin-verified only), and `admin` roles; strict RLS with `(select auth.uid())` and covering FK indexes on every table and private storage bucket (`resumes`, `chat-attachments`); FastAPI JWKS/HS256 JWT verification; atomic Postgres RPC rate limiting; `AUTH_MODE=supabase` enforced on Vercel; `anon` execute revoked on all `SECURITY DEFINER` helpers/RPCs.
+- **Student Profile & Connected Accounts (`0002`, `0011`, `0012`)**: Education, skills, projects, certificates, versioned private PDF/DOCX/TXT resume storage, explicit AI-processing consent, **Delete My Data**, and opt-in **Connected Accounts** (`contact_email`, `contact_phone`, LinkedIn, Instagram, GitHub, Portfolio, and live-verified **LeetCode** username via public GraphQL — zero scraping).
+- **Resume ATS Estimator, Improvement Plan & LinkedIn Export Audit (`0003`)**: PDF/DOCX/TXT parsing with zip-bomb guards, 4-part score breakdown (*Format, Keywords, Impact, Role Match*) with evidence, pasted JD comparison, **weight-grounded ATS Improvement Areas & projected score** with copyable action templates, zero-fabrication bullet rewrites, score history chart (*estimate only*), optional consent-gated Gemini review, and **LinkedIn "Save to PDF" / text export audit** (zero scraping of `linkedin.com`).
+- **Skill Gap & Weekly Roadmap (`0004`)**: Remotive live jobs (6h persistent cache), O\*NET subset (CC BY 4.0), European Commission ESCO API, and optional official Adzuna India API (env-gated). Week-by-week plan with verified free resource links and progress tracking.
+- **Project & Portfolio Review (`0005`)**: Official GitHub REST API checks for both repositories and user profiles (languages, stars, README, tests, CI, license, commits) + PageSpeed Insights mobile audit + SSRF-safe bounded broken-link checker.
+- **HR Workspace, Live Candidate Scan & Direct Calling (`0006`, `0008`, `0011`, `0012`)**: Verified-HR job posting, opt-in applications, CSV export (formula-injection safe), private notes, status transitions, explainable bias-free ranking (human decides every hire), **Live Multi-Signal Candidate Scan** (Resume ATS vs Job + GitHub + Portfolio + LeetCode + LinkedIn URL check in one click), **1-click Call (`tel:`)**, in-app **Video Call** (`WebRTC` + `incoming_call` notification + **Jitsi Call** fallback), and inline **Send Email** (Resend when configured, otherwise in-app notification + `mailto:`).
+- **In-App Technical & Coding Assessments (`0011`)**: HR assessment builder (1-click **DSA & SQL Screening** template, MCQ / coding / short answer, LeetCode problem links, private grading rubrics) + timed student test-taker + cheat-proof server-side MCQ grading RPC (`submit_assessment`) with HR/admin-only `assessment_answer_keys`.
+- **Messaging, Interviews & Notifications (`0007`)**: Realtime chat with unread counts, attachments, block/report controls, timezone-aware `.ics` interview invites, WebRTC + Jitsi video calls (`Permissions-Policy: camera=(self), microphone=(self)`), and in-app + optional Resend email notifications.
 - **Environment variables**: Copy [`.env.example`](.env.example) to `.env.local` (never expose `SUPABASE_SERVICE_ROLE_KEY` with a `VITE_` prefix).
+
+### Recent Release History
+- [PR #1](https://github.com/priyanrajj-hub/DAA-DBMS-PROJECT/pull/1): Career Platform (Phases 1–9) & RPC grant hardening (`0001`–`0009`)
+- [PR #2](https://github.com/priyanrajj-hub/DAA-DBMS-PROJECT/pull/2): QA bug fixes, dark-mode ReactFlow Controls/MiniMap, mobile overflow fix, authenticated exports, WebRTC glare fix & RLS perf/FK indexes (`0010`)
+- [PR #3](https://github.com/priyanrajj-hub/DAA-DBMS-PROJECT/pull/3): Connected accounts (LinkedIn, Instagram, Email, live LeetCode GraphQL), HR email fallback & server-graded HR Assessments (`0011`)
+- [PR #4](https://github.com/priyanrajj-hub/DAA-DBMS-PROJECT/pull/4): Direct HR calling (`tel:`, WebRTC, Jitsi), live 5-signal candidate scan, LinkedIn PDF/text export audit & ATS improvement plan (`0012`)
 
 ### Data Source Licenses & Attribution
 - **Remotive**: Powered by Remotive — live remote jobs linked directly to original listings; cached 6h (`<= 4` requests/day per query).
+- **LeetCode Public GraphQL**: Live public problem-solving stats fetched on demand with 6h caching; LinkedIn & Instagram use validated profile links or user-uploaded exports only (zero scraping).
 - **O\*NET Database**: *Includes information from the O\*NET Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA). Used under the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/). O\*NET® is a trademark of USDOL/ETA. AllocIQ modified/summarized this subset; USDOL/ETA has not approved, endorsed, or tested these modifications.*
 - **ESCO**: *This service uses the ESCO classification of the European Commission* (Commission Decision 2011/833/EU).
 - **Adzuna India API (optional)**: Official API behind `ADZUNA_APP_ID`/`ADZUNA_APP_KEY` (free tier for academic/evaluation use; attribution required).

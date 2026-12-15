@@ -106,6 +106,12 @@ The SQLite schema (`sql/schema.sql`) avoids SQLite-proprietary structures except
 
 ## 4. Career Platform Architecture (Supabase + FastAPI Serverless)
 
-- **Dual-database separation**: All ephemeral DAA/DBMS matching and read-only SQL Console queries stay on SQLite (`data/placement.db`, or `/tmp/allociq_data/placement.db` on Vercel). All persistent user data, resumes, ATS history, roadmaps, job postings, applications, messages, interviews, notifications, rate-limit buckets, and external API caches live in Supabase Postgres + private Storage buckets.
-- **Migrations**: Apply [`supabase/migrations/0001_auth_and_security.sql`](../supabase/migrations/0001_auth_and_security.sql) through `0007_messaging_interviews.sql` in numeric order. Verify RLS isolation with [`supabase/tests/rls_test.sql`](../supabase/tests/rls_test.sql).
+- **Dual-database separation**: All ephemeral DAA/DBMS matching and read-only SQL Console queries stay on SQLite (`data/placement.db`, or `/tmp/allociq_data/placement.db` on Vercel). All persistent user data, resumes, ATS history, roadmaps, job postings, applications, assessments, messages, interviews, notifications, rate-limit buckets, and external API caches live in Supabase Postgres + private Storage buckets.
+- **Migrations**: Apply [`supabase/migrations/0001_auth_and_security.sql`](../supabase/migrations/0001_auth_and_security.sql) through [`0012_contact_phone.sql`](../supabase/migrations/0012_contact_phone.sql) in numeric order (or run [`supabase/schema.sql`](../supabase/schema.sql)). Verify RLS isolation with [`supabase/tests/rls_test.sql`](../supabase/tests/rls_test.sql).
+  - `0008_enhancements.sql`: opt-in HR candidate snapshot & signed resume access.
+  - `0009_harden_rpc_grants.sql`: revokes `EXECUTE` from `public, anon` on all `SECURITY DEFINER` helpers/RPCs.
+  - `0010_rls_perf_and_fk_indexes.sql`: wraps `auth.uid()` in `(select auth.uid())`, consolidates duplicate permissive `SELECT` policies, and adds 14 FK covering indexes.
+  - `0011_socials_and_assessments.sql`: adds opt-in social/coding fields (`instagram_url`, `leetcode_username`, `contact_email`, `leetcode_stats_json`), HR technical assessments with answer keys strictly hidden from students, and cheat-proof `submit_assessment` RPC.
+  - `0012_contact_phone.sql`: adds optional opt-in `contact_phone` for 1-click HR `tel:` calling.
+- **Live Candidate Scan & Compliance (`core/career/candidate_scan.py`)**: Zero scraping of LinkedIn or Instagram. Uses official public APIs (GitHub REST for repos & profiles, LeetCode GraphQL, PageSpeed Insights) + user-supplied LinkedIn "Save to PDF" exports + SSRF-safe URL guards (`core/career/portfolio_reviewer.py`).
 - **Serverless constraints**: No background workers or server WebSockets; WebRTC signaling uses Supabase Realtime broadcast channels, and rate limits + external API caches are stored in Postgres.
