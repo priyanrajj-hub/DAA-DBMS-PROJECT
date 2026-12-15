@@ -535,7 +535,7 @@ export const api = {
     request<{
       users: {
         id: string;
-        role: "student" | "hr" | "trainer" | "coordinator" | "placement_officer" | "admin";
+        role: "student" | "hr" | "trainer" | "coordinator" | "placement_officer" | "professor" | "principal" | "admin";
         hr_status: "none" | "pending" | "verified" | "rejected";
         full_name: string;
         company_name: string;
@@ -546,7 +546,7 @@ export const api = {
 
   adminSetUserRole: (
     userId: string,
-    role: "student" | "hr" | "trainer" | "coordinator" | "placement_officer" | "admin",
+    role: "student" | "hr" | "trainer" | "coordinator" | "placement_officer" | "professor" | "principal" | "admin",
     hrStatus?: "none" | "pending" | "verified" | "rejected"
   ) =>
     request<{ status: string; profile: Record<string, unknown> }>(

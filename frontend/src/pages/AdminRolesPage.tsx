@@ -114,10 +114,12 @@ export function AdminRolesPage() {
             >
               <option value="">All roles</option>
               <option value="student">Students</option>
-              <option value="hr">Verified HR</option>
+              <option value="professor">Professors</option>
               <option value="trainer">Trainers</option>
               <option value="coordinator">Coordinators</option>
+              <option value="hr">Verified HR</option>
               <option value="placement_officer">Placement Officers</option>
+              <option value="principal">Principals / Mgmt</option>
               <option value="admin">Admins</option>
             </select>
             <button
@@ -164,7 +166,7 @@ export function AdminRolesPage() {
                       {u.id.slice(0, 8)}…
                     </td>
                     <td className="py-2.5 pr-3">
-                      <Badge tone={u.role === "admin" ? "indigo" : u.role === "hr" ? "emerald" : "slate"}>
+                      <Badge tone={u.role === "admin" || u.role === "principal" ? "indigo" : u.role === "hr" ? "emerald" : u.role === "placement_officer" ? "amber" : "slate"}>
                         {u.role}
                       </Badge>
                     </td>
@@ -174,52 +176,53 @@ export function AdminRolesPage() {
                       </Badge>
                     </td>
                     <td className="py-2.5 text-right space-x-1.5 whitespace-nowrap">
-                      {u.role === "student" && (
+                      {u.id !== profile?.id ? (
                         <>
                           <select
-                            aria-label="Assign institutional role"
-                            defaultValue=""
+                            aria-label="Assign portal role"
+                            value={u.role}
                             disabled={busyId === u.id}
                             onChange={(e) => {
                               const nextRole = e.target.value as UserRole;
-                              if (nextRole) void updateRole(u.id, nextRole, "none");
+                              const nextStatus: HrStatus = nextRole === "hr" ? "verified" : "none";
+                              if (nextRole && nextRole !== u.role) {
+                                void updateRole(u.id, nextRole, nextStatus);
+                              }
                             }}
                             className="rounded-md border border-zinc-300 bg-white px-2 py-1 text-[11px] dark:border-zinc-700 dark:bg-zinc-950"
                           >
-                            <option value="">Set staff role…</option>
+                            <option value="student">Student</option>
+                            <option value="professor">Professor</option>
                             <option value="trainer">Trainer</option>
                             <option value="coordinator">Coordinator</option>
+                            <option value="hr">Verified HR</option>
                             <option value="placement_officer">Placement Officer</option>
+                            <option value="principal">Principal / Mgmt</option>
+                            <option value="admin">Admin</option>
                           </select>
-                          <button
-                            type="button"
-                            disabled={busyId === u.id}
-                            onClick={() => void updateRole(u.id, "hr", "verified")}
-                            className="rounded-md bg-emerald-700 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
-                          >
-                            Verify HR
-                          </button>
-                          {u.hr_status === "pending" && (
-                            <button
-                              type="button"
-                              disabled={busyId === u.id}
-                              onClick={() => void updateRole(u.id, "student", "rejected")}
-                              className="rounded-md border border-zinc-300 px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                            >
-                              Reject
-                            </button>
+                          {u.role === "student" && u.hr_status === "pending" && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busyId === u.id}
+                                onClick={() => void updateRole(u.id, "hr", "verified")}
+                                className="rounded-md bg-emerald-700 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                              >
+                                Verify HR
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyId === u.id}
+                                onClick={() => void updateRole(u.id, "student", "rejected")}
+                                className="rounded-md border border-zinc-300 px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                              >
+                                Reject
+                              </button>
+                            </>
                           )}
                         </>
-                      )}
-                      {u.role === "hr" && (
-                        <button
-                          type="button"
-                          disabled={busyId === u.id}
-                          onClick={() => void updateRole(u.id, "student", "none")}
-                          className="rounded-md border border-zinc-300 px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                        >
-                          Revoke HR
-                        </button>
+                      ) : (
+                        <span className="text-[11px] text-zinc-400">Current admin</span>
                       )}
                     </td>
                   </tr>

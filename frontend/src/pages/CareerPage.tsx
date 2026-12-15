@@ -43,10 +43,29 @@ const PART_LABELS: Record<string, string> = {
   role_match: "Role Match",
 };
 
-export function CareerPage() {
+export function CareerPage({
+  controlledTab,
+  onTabChange,
+  allowedTabs,
+}: {
+  controlledTab?: CareerTabId;
+  onTabChange?: (tab: CareerTabId) => void;
+  allowedTabs?: readonly CareerTabId[];
+} = {}) {
   const { session, profile, supabaseReady, serverFlags } = useAuth();
   const { pushToast } = useToast();
-  const [tab, setTab] = useState<CareerTabId>("ats");
+  const visibleTabs = allowedTabs && allowedTabs.length > 0
+    ? CAREER_TABS.filter(([id]) => allowedTabs.includes(id))
+    : CAREER_TABS;
+  const [internalTab, setInternalTab] = useState<CareerTabId>(visibleTabs[0]?.[0] ?? "ats");
+  const rawTab = controlledTab ?? internalTab;
+  const tab: CareerTabId = visibleTabs.some(([id]) => id === rawTab)
+    ? rawTab
+    : (visibleTabs[0]?.[0] ?? "ats");
+  const setTab = (next: CareerTabId) => {
+    setInternalTab(next);
+    onTabChange?.(next);
+  };
   const [role, setRole] = useState("software developer");
   const [jd, setJd] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -174,10 +193,10 @@ export function CareerPage() {
   function handleTabKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
-    const idx = CAREER_TABS.findIndex(([id]) => id === tab);
+    const idx = visibleTabs.findIndex(([id]) => id === tab);
     const delta = e.key === "ArrowRight" ? 1 : -1;
-    const nextIdx = (idx + delta + CAREER_TABS.length) % CAREER_TABS.length;
-    const nextId = CAREER_TABS[nextIdx][0];
+    const nextIdx = (idx + delta + visibleTabs.length) % visibleTabs.length;
+    const nextId = visibleTabs[nextIdx][0];
     setTab(nextId);
     const nextBtn = e.currentTarget.querySelector<HTMLButtonElement>(`[data-tab-id="${nextId}"]`);
     nextBtn?.focus();
@@ -260,7 +279,7 @@ export function CareerPage() {
             onKeyDown={handleTabKeyDown}
             className="inline-flex flex-wrap rounded-lg border border-zinc-200 bg-zinc-100/80 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-900"
           >
-            {CAREER_TABS.map(([id, label]) => (
+            {visibleTabs.map(([id, label]) => (
               <button
                 key={id}
                 data-tab-id={id}

@@ -9,6 +9,7 @@ import {
   GitBranch,
   GraduationCap,
   LayoutDashboard,
+  LayoutGrid,
   Lock,
   Menu,
   Moon,
@@ -25,8 +26,10 @@ import { NotificationBell } from "./NotificationBell";
 import { CategorySwitch } from "./UiPrimitives";
 import type { CategoryKind, InstitutionConfig, SecurityStatus } from "../types/api";
 import type { UserRole } from "../contexts/AuthContext";
+import type { CareerTabId, PortalConfig, PortalNavItem } from "../lib/portals";
 
 export type PageId =
+  | "portals"
   | "dashboard"
   | "career"
   | "matching-lab"
@@ -50,6 +53,7 @@ interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
+  { id: "portals", label: "All Portals", hint: "Switch between Student, Professor, HR, Officer & Principal portals", icon: LayoutGrid, section: "Workspace" },
   { id: "dashboard", label: "Dashboard", hint: "Placement overview, fill rates, and branch metrics", icon: LayoutDashboard, section: "Workspace" },
   { id: "matching-lab", label: "Matching Lab", hint: "Bipartite graph and Ford-Fulkerson augmenting path stepper", icon: GitBranch, section: "Workspace" },
   { id: "compare", label: "Compare", hint: "Algorithm comparison matrix and scalability benchmark", icon: BarChart3, section: "Workspace" },
@@ -68,6 +72,10 @@ export const NAV_ITEMS: NavItem[] = [
 export function Layout({
   activePage,
   onNavigate,
+  activePortal,
+  activeCareerTab,
+  onSelectPortalItem,
+  onOpenPortalHub,
   category,
   onCategoryChange,
   darkMode,
@@ -81,6 +89,10 @@ export function Layout({
 }: {
   activePage: PageId;
   onNavigate: (page: PageId) => void;
+  activePortal?: PortalConfig | null;
+  activeCareerTab?: CareerTabId;
+  onSelectPortalItem?: (item: PortalNavItem) => void;
+  onOpenPortalHub?: () => void;
   category: CategoryKind;
   onCategoryChange: (k: CategoryKind) => void;
   darkMode: boolean;
@@ -94,6 +106,9 @@ export function Layout({
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const sections: ("Workspace" | "Directory" | "Administration")[] = ["Workspace", "Directory", "Administration"];
+  const portalSections = activePortal
+    ? Array.from(new Set(activePortal.navItems.filter((it) => !it.adminOnly || userRole === "admin").map((it) => it.section)))
+    : [];
 
   React.useEffect(() => {
     if (!mobileOpen) return;
@@ -131,50 +146,121 @@ export function Layout({
           </button>
         </div>
 
-        <nav aria-label="Primary navigation" className="space-y-5 px-3 py-4">
-          {sections.map((sec) => (
-            <div key={sec}>
-              <div className="mb-1.5 px-2.5 text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
-                {sec}
+        {activePortal && (
+          <div className="border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-800">
+            <div className={`rounded-lg border px-2.5 py-2 ${activePortal.badgeClass}`}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${activePortal.accentDotClass}`} />
+                  <span className="truncate text-[11px] font-semibold">
+                    {activePortal.shortTitle} Portal
+                  </span>
+                </div>
+                {onOpenPortalHub && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenPortalHub();
+                      setMobileOpen(false);
+                    }}
+                    className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium underline underline-offset-2 opacity-90 hover:opacity-100"
+                  >
+                    Switch
+                  </button>
+                )}
               </div>
-              <ul className="space-y-0.5">
-                {NAV_ITEMS.filter(
-                  (item) =>
-                    item.section === sec &&
-                    (item.id !== "admin-roles" || userRole === "admin")
-                ).map((item) => {
-                  const Icon = item.icon;
-                  const active = activePage === item.id;
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onNavigate(item.id);
-                          setMobileOpen(false);
-                        }}
-                        aria-current={active ? "page" : undefined}
-                        className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
-                          active
-                            ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                            : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-100"
-                        }`}
-                      >
-                        <Icon
-                          className={`h-4 w-4 shrink-0 ${
-                            active
-                              ? "text-white dark:text-zinc-900"
-                              : "text-zinc-400 dark:text-zinc-500"
-                          }`}
-                        />
-                        <span className="truncate">{item.label}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
             </div>
-          ))}
+          </div>
+        )}
+
+        <nav aria-label="Primary navigation" className="space-y-5 px-3 py-4">
+          {activePortal && onSelectPortalItem
+            ? portalSections.map((sec) => (
+                <div key={sec}>
+                  <div className="mb-1.5 px-2.5 text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
+                    {sec}
+                  </div>
+                  <ul className="space-y-0.5">
+                    {activePortal.navItems
+                      .filter((item) => item.section === sec && (!item.adminOnly || userRole === "admin"))
+                      .map((item) => {
+                        const Icon = item.icon;
+                        const active =
+                          activePage === item.page &&
+                          (item.page !== "career" || !item.careerTab || activeCareerTab === item.careerTab);
+                        return (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onSelectPortalItem(item);
+                                setMobileOpen(false);
+                              }}
+                              aria-current={active ? "page" : undefined}
+                              className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
+                                active
+                                  ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                                  : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-100"
+                              }`}
+                            >
+                              <Icon
+                                className={`h-4 w-4 shrink-0 ${
+                                  active
+                                    ? "text-white dark:text-zinc-900"
+                                    : "text-zinc-400 dark:text-zinc-500"
+                                }`}
+                              />
+                              <span className="truncate">{item.label}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                  </ul>
+                </div>
+              ))
+            : sections.map((sec) => (
+                <div key={sec}>
+                  <div className="mb-1.5 px-2.5 text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
+                    {sec}
+                  </div>
+                  <ul className="space-y-0.5">
+                    {NAV_ITEMS.filter(
+                      (item) =>
+                        item.section === sec &&
+                        (item.id !== "admin-roles" || userRole === "admin")
+                    ).map((item) => {
+                      const Icon = item.icon;
+                      const active = activePage === item.id;
+                      return (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onNavigate(item.id);
+                              setMobileOpen(false);
+                            }}
+                            aria-current={active ? "page" : undefined}
+                            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 ${
+                              active
+                                ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                                : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-100"
+                            }`}
+                          >
+                            <Icon
+                              className={`h-4 w-4 shrink-0 ${
+                                active
+                                  ? "text-white dark:text-zinc-900"
+                                  : "text-zinc-400 dark:text-zinc-500"
+                              }`}
+                            />
+                            <span className="truncate">{item.label}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
         </nav>
       </div>
 
@@ -198,7 +284,12 @@ export function Layout({
     </div>
   );
 
-  const currentNav = NAV_ITEMS.find((n) => n.id === activePage)!;
+  const activePortalNav = activePortal?.navItems.find(
+    (n) => n.page === activePage && (n.page !== "career" || !n.careerTab || n.careerTab === activeCareerTab)
+  );
+  const currentNav = activePortalNav
+    ? { label: activePortalNav.label, hint: activePortalNav.hint }
+    : (NAV_ITEMS.find((n) => n.id === activePage) ?? NAV_ITEMS[0]);
 
   return (
     <div className="flex min-h-screen bg-[#fafafa] text-zinc-950 dark:bg-[#09090b] dark:text-zinc-100">
@@ -247,6 +338,16 @@ export function Layout({
 
           <div className="flex flex-wrap items-center gap-2.5">
             <NotificationBell />
+            {onOpenPortalHub && activePage !== "portals" && (
+              <button
+                type="button"
+                onClick={onOpenPortalHub}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <LayoutGrid className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
+                <span className="hidden sm:inline">Portals</span>
+              </button>
+            )}
             {onOpenAuth && (
               <button
                 type="button"

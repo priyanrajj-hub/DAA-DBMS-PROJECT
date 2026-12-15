@@ -15,3 +15,4 @@
 \i migrations/0011_socials_and_assessments.sql
 \i migrations/0012_contact_phone.sql
 \i migrations/0013_interview_repo_and_adaptive_ai.sql
+\i migrations/0014_professor_principal_roles.sql

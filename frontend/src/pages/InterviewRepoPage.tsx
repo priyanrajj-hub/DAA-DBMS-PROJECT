@@ -24,7 +24,7 @@ type StaffExpRow = Awaited<ReturnType<typeof api.staffListExperiences>>["experie
 type ReportData = Awaited<ReturnType<typeof api.staffExperienceReports>>;
 type RagResult = Awaited<ReturnType<typeof api.askExperienceRepo>>;
 
-const STAFF_ROLES = new Set(["trainer", "coordinator", "placement_officer", "admin"]);
+const STAFF_ROLES = new Set(["professor", "trainer", "coordinator", "placement_officer", "principal", "admin"]);
 
 export function InterviewRepoPage() {
   const { profile, serverFlags } = useAuth();

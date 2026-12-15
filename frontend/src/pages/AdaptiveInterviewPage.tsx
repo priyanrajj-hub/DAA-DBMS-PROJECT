@@ -40,7 +40,7 @@ type MySessionRow = Awaited<ReturnType<typeof api.listMyAiSessions>>["sessions"]
 type SessionDetail = Awaited<ReturnType<typeof api.getAiSession>>;
 type CohortData = Awaited<ReturnType<typeof api.staffCohortAnalytics>>;
 
-const STAFF_ROLES = new Set(["trainer", "coordinator", "placement_officer", "admin"]);
+const STAFF_ROLES = new Set(["professor", "trainer", "coordinator", "placement_officer", "principal", "admin"]);
 
 const COMP_LABELS: Record<string, string> = {
   technical_depth: "Technical Depth",

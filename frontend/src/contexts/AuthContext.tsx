@@ -3,7 +3,15 @@ import type { Session } from "@supabase/supabase-js";
 import { setSupabaseTokenGetter } from "../api/client";
 import { supabase, supabaseConfigured } from "../lib/supabase";
 
-export type UserRole = "student" | "hr" | "trainer" | "coordinator" | "placement_officer" | "admin";
+export type UserRole =
+  | "student"
+  | "hr"
+  | "trainer"
+  | "coordinator"
+  | "placement_officer"
+  | "professor"
+  | "principal"
+  | "admin";
 export type HrStatus = "none" | "pending" | "verified" | "rejected";
 
 export interface CareerProfile {
