@@ -1,12 +1,25 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { api } from "./api/client";
 import { CollegeModal } from "./components/CollegeModal";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Layout, type PageId } from "./components/Layout";
 import { ToastProvider } from "./components/Toast";
-import { LoadingState } from "./components/UiPrimitives";
+import { Card, LoadingState } from "./components/UiPrimitives";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
+import {
+  PORTALS,
+  canAccessPortal,
+  getDefaultPortalForRole,
+  isPortalId,
+  type CareerTabId,
+  type PortalId,
+  type PortalNavItem,
+} from "./lib/portals";
+import { AuthPanel } from "./pages/AuthPanel";
 import type { AlgorithmName, CategoryKind, InstitutionResponse, SecurityStatus } from "./types/api";
+
+const PortalHubPage = lazy(() => import("./pages/PortalHubPage").then((m) => ({ default: m.PortalHubPage })));
 
 const DashboardPage = lazy(() => import("./pages/DashboardPage").then((m) => ({ default: m.DashboardPage })));
 const MatchingLabPage = lazy(() => import("./pages/MatchingLabPage").then((m) => ({ default: m.MatchingLabPage })));
@@ -23,31 +36,102 @@ const AdminRolesPage = lazy(() => import("./pages/AdminRolesPage").then((m) => (
 const ExportPage = lazy(() => import("./pages/ExportPage").then((m) => ({ default: m.ExportPage })));
 
 const VALID_PAGES: ReadonlySet<string> = new Set([
-  "dashboard", "career", "matching-lab", "compare", "data-studio", "ai-hub",
+  "portals", "dashboard", "career", "matching-lab", "compare", "data-studio", "ai-hub",
   "students", "openings", "sql-console", "overrides", "security", "admin-roles", "export",
 ]);
 
-function readInitialPage(): PageId {
+function parseHashState(): { portal: PortalId | null; page: PageId; careerTab: CareerTabId } {
   const hash = window.location.hash.replace(/^#/, "").trim();
+  if (hash.startsWith("portal/")) {
+    const parts = hash.slice("portal/".length).split("/");
+    const pid = parts[0] || "";
+    if (isPortalId(pid)) {
+      const cfg = PORTALS[pid];
+      const requestedTab = parts[1];
+      if (requestedTab && cfg.allowedCareerTabs.includes(requestedTab as CareerTabId)) {
+        return { portal: pid, page: "career", careerTab: requestedTab as CareerTabId };
+      }
+      if (requestedTab && VALID_PAGES.has(requestedTab)) {
+        return { portal: pid, page: requestedTab as PageId, careerTab: cfg.defaultCareerTab ?? "ats" };
+      }
+      return { portal: pid, page: cfg.defaultPage, careerTab: cfg.defaultCareerTab ?? "ats" };
+    }
+  }
   // Never interfere with Supabase auth callback hashes like #access_token=...
-  if (VALID_PAGES.has(hash)) return hash as PageId;
-  return "dashboard";
+  if (VALID_PAGES.has(hash)) {
+    return { portal: null, page: hash as PageId, careerTab: "ats" };
+  }
+  return { portal: null, page: "portals", careerTab: "ats" };
 }
 
 function AppShell() {
-  const { profile } = useAuth();
-  const [page, setPageState] = useState<PageId>(readInitialPage);
-  const setPage = useCallback((next: PageId) => {
-    setPageState(next);
-    if (!window.location.hash.includes("access_token=")) {
-      window.history.replaceState(null, "", `#${next}`);
+  const { session, profile } = useAuth();
+  const initial = parseHashState();
+  const [activePortalId, setActivePortalId] = useState<PortalId | null>(initial.portal);
+  const [page, setPageState] = useState<PageId>(initial.page);
+  const [careerTab, setCareerTabState] = useState<CareerTabId>(initial.careerTab);
+
+  const activePortal = activePortalId ? PORTALS[activePortalId] : null;
+  const signedIn = Boolean(session);
+  const portalBlocked =
+    activePortalId !== null && !canAccessPortal(activePortalId, profile?.role, signedIn);
+
+  const syncHash = useCallback((pid: PortalId | null, nextPage: PageId, nextCareerTab?: CareerTabId) => {
+    if (window.location.hash.includes("access_token=")) return;
+    if (pid) {
+      const seg = nextPage === "career" && nextCareerTab ? nextCareerTab : nextPage;
+      window.history.replaceState(null, "", `#portal/${pid}/${seg}`);
+    } else {
+      window.history.replaceState(null, "", `#${nextPage}`);
     }
   }, []);
 
+  const openPortalHub = useCallback(() => {
+    setActivePortalId(null);
+    setPageState("portals");
+    syncHash(null, "portals");
+  }, [syncHash]);
+
+  const selectPortal = useCallback((pid: PortalId) => {
+    const cfg = PORTALS[pid];
+    const nextTab = cfg.defaultCareerTab ?? "ats";
+    setActivePortalId(pid);
+    setPageState(cfg.defaultPage);
+    setCareerTabState(nextTab);
+    syncHash(pid, cfg.defaultPage, nextTab);
+  }, [syncHash]);
+
+  const setPage = useCallback((next: PageId) => {
+    if (next === "portals") {
+      openPortalHub();
+      return;
+    }
+    setPageState(next);
+    syncHash(activePortalId, next, careerTab);
+  }, [activePortalId, careerTab, openPortalHub, syncHash]);
+
+  const setCareerTab = useCallback((nextTab: CareerTabId) => {
+    setCareerTabState(nextTab);
+    setPageState("career");
+    syncHash(activePortalId, "career", nextTab);
+  }, [activePortalId, syncHash]);
+
+  const selectPortalItem = useCallback((item: PortalNavItem) => {
+    setPageState(item.page);
+    if (item.careerTab) {
+      setCareerTabState(item.careerTab);
+      syncHash(activePortalId, item.page, item.careerTab);
+    } else {
+      syncHash(activePortalId, item.page);
+    }
+  }, [activePortalId, syncHash]);
+
   useEffect(() => {
     const onHash = () => {
-      const hash = window.location.hash.replace(/^#/, "").trim();
-      if (VALID_PAGES.has(hash)) setPageState(hash as PageId);
+      const parsed = parseHashState();
+      setActivePortalId(parsed.portal);
+      setPageState(parsed.page);
+      setCareerTabState(parsed.careerTab);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -98,6 +182,10 @@ function AppShell() {
       <Layout
         activePage={page}
         onNavigate={setPage}
+        activePortal={activePortal}
+        activeCareerTab={careerTab}
+        onSelectPortalItem={selectPortalItem}
+        onOpenPortalHub={openPortalHub}
         category={category}
         onCategoryChange={setCategory}
         darkMode={darkMode}
@@ -106,11 +194,63 @@ function AppShell() {
         onOpenCollegeModal={() => setCollegeModalOpen(true)}
         securityStatus={securityStatus}
         userRole={profile?.role ?? null}
-        onOpenAuth={() => setPage("career")}
+        onOpenAuth={() => selectPortal(signedIn ? getDefaultPortalForRole(profile?.role) : "student")}
       >
-        <ErrorBoundary key={`${page}-${dataVersion}`}>
+        <ErrorBoundary key={`${activePortalId ?? "hub"}-${page}-${dataVersion}`}>
           <Suspense fallback={<LoadingState label="Loading screen…" />}>
-            {page === "dashboard" && (
+            {portalBlocked && activePortal ? (
+              <div className="space-y-4">
+                <Card className="p-6 space-y-3">
+                  <div className="flex items-start gap-3">
+                    <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <div className="space-y-1">
+                      <h2 className="text-base font-semibold text-zinc-950 dark:text-zinc-50">
+                        {activePortal.title} — {signedIn ? "Role Access Restricted" : "Sign In Required"}
+                      </h2>
+                      <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                        {signedIn
+                          ? `Your account role (${profile?.role ?? "student"}) does not have access to this portal. Allowed roles: ${activePortal.allowedRoles.join(", ")}. Backend APIs and PostgreSQL RLS enforce the same boundary.`
+                          : `Sign in with an authorized ${activePortal.allowedRoles.join(" / ")} account to enter the ${activePortal.title}. HR verification and institutional roles are granted only by an administrator.`}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {signedIn && (
+                      <button
+                        type="button"
+                        onClick={() => selectPortal(getDefaultPortalForRole(profile?.role))}
+                        className="rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+                      >
+                        Go to My Portal ({PORTALS[getDefaultPortalForRole(profile?.role)].shortTitle})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={openPortalHub}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      All Portals
+                    </button>
+                  </div>
+                </Card>
+                {!signedIn && <AuthPanel />}
+              </div>
+            ) : (
+              <>
+                {page === "portals" && (
+                  <PortalHubPage
+                    onSelectPortal={selectPortal}
+                    onOpenPublicPage={(p) => {
+                      setActivePortalId(null);
+                      setPageState(p);
+                      syncHash(null, p);
+                    }}
+                    collegeName={institutionData?.institution.college_name}
+                    academicCycle={institutionData?.institution.academic_cycle}
+                  />
+                )}
+                {page === "dashboard" && (
               <DashboardPage
                 category={category}
                 algorithm={algorithm}
@@ -136,7 +276,13 @@ function AppShell() {
                 onAlgorithmChange={setAlgorithm}
               />
             )}
-            {page === "career" && <CareerPage />}
+            {page === "career" && (
+              <CareerPage
+                controlledTab={activePortal ? careerTab : undefined}
+                onTabChange={activePortal ? setCareerTab : undefined}
+                allowedTabs={activePortal ? activePortal.allowedCareerTabs : undefined}
+              />
+            )}
             {page === "compare" && <ComparePage category={category} />}
             {page === "data-studio" && (
               <DataStudioPage onDataReloaded={() => setDataVersion((v) => v + 1)} />
@@ -186,8 +332,10 @@ function AppShell() {
               <SecurityAuditPage onSecurityChanged={setSecurityStatus} onOpenAuth={() => setPage("career")} />
             )}
             {page === "admin-roles" && <AdminRolesPage />}
-            {page === "export" && (
-              <ExportPage algorithm={algorithm} onAlgorithmChange={setAlgorithm} onOpenAuth={() => setPage("career")} />
+                {page === "export" && (
+                  <ExportPage algorithm={algorithm} onAlgorithmChange={setAlgorithm} onOpenAuth={() => setPage("career")} />
+                )}
+              </>
             )}
           </Suspense>
         </ErrorBoundary>

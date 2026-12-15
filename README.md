@@ -12,6 +12,22 @@ AllocIQ ingests deliberately messy ("unstructured") student CSVs and opening JSO
 
 ---
 
+## Five Separate Role Portals
+
+AllocIQ now runs as **5 distinct, role-isolated portals** accessible from the **Portal Hub (`#portals`)**, each with its own dedicated sidebar navigation, hash route, and database-enforced RBAC (`public.user_role` + Postgres Row Level Security via migration `0014_professor_principal_roles.sql`):
+
+| Portal | Route | Authorized DB Roles | Core Capabilities |
+| :--- | :--- | :--- | :--- |
+| **Student Portal** | `#portal/student` | `student` *(previewable signed out)*, `principal`, `admin` | Resume ATS & LinkedIn PDF Audit, Skill Gap Roadmap, Portfolio/GitHub Audit, Interview Bank & RAG (`14.008`), Adaptive AI Interviewer (`14.009`), 400+ Live Jobs, Assessments, HR Connect, Profile & Accounts |
+| **Professor / Trainer Portal** | `#portal/professor` | `professor`, `trainer`, `coordinator`, `placement_officer`, `principal`, `admin` | Interview Experience Moderation & Reports (`14.008`), AI Interview Practice Config & Dept Analytics (`14.009`), Faculty Project Openings, Student Roster, AI Advisor |
+| **HR / Recruiter Portal** | `#portal/hr` | `hr` (`hr_status = verified`), `admin` | Job Postings & Opt-In Applicants, Fair 5-Signal Live Candidate Scan, Timed Auto-Graded Assessments, HR Connect (`tel:`, WebRTC, Jitsi, Email/`mailto:`, `.ics`) |
+| **Hiring / Placement Officer Portal** | `#portal/officer` | `placement_officer`, `admin` | DAA/DBMS Allocation Engine (6 solvers), Matching Lab, Compare, Data Studio & ETL, Manual Override & PIN Lock, AI Interview Console (`14.009`), Repo Governance (`14.008`), SQL Console, Security & Audit, Exports, User Roles (`admin`) |
+| **Principal / Management Portal** | `#portal/principal` | `principal`, `admin` | Executive Placement KPIs, Algorithm Benchmarks, AI Intelligence, Cohort Readiness (`14.009`), Repo Insights (`14.008`), Executive Reports, Security & Audit, Role Governance (`admin`) |
+
+*(A read-only public DAA + DBMS demo remains reachable from the Portal Hub for `#dashboard`, `#matching-lab`, and `#compare` without signing in.)*
+
+---
+
 ## Architecture
 
 ```mermaid

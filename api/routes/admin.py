@@ -27,7 +27,7 @@ def _admin_headers(user: AuthUser) -> dict[str, str]:
 
 @router.get("/users")
 def list_users(
-    role: str = Query("", pattern="^(|student|hr|trainer|coordinator|placement_officer|admin)$"),
+    role: str = Query("", pattern="^(|student|hr|trainer|coordinator|placement_officer|professor|principal|admin)$"),
     hr_status: str = Query("", pattern="^(|none|pending|verified|rejected)$"),
     user: AuthUser = Depends(require_roles("admin")),
 ):

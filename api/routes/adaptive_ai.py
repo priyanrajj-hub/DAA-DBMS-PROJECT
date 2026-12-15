@@ -26,7 +26,7 @@ from core.security import sanitize_csv_cell
 from core.supabase_client import rest_request
 
 router = APIRouter(prefix="/api", tags=["adaptive-ai-interview"])
-STAFF_ROLES = ("trainer", "coordinator", "placement_officer", "admin")
+STAFF_ROLES = ("professor", "trainer", "coordinator", "placement_officer", "principal", "admin")
 
 
 class CreateInterviewConfigBody(BaseModel):
