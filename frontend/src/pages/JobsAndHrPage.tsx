@@ -35,6 +35,11 @@ export function JobsAndHrPage() {
   const [assignPick, setAssignPick] = useState<Record<string, string>>({});
   const [liveLcByApp, setLiveLcByApp] = useState<Record<string, NonNullable<CandidateProfile["connected_accounts"]["leetcode_stats"]>>>({});
   const [testingLcId, setTestingLcId] = useState<string | null>(null);
+  const [liveJobsData, setLiveJobsData] = useState<Awaited<ReturnType<typeof api.getPublicLiveJobs>> | null>(null);
+  const [liveQuery, setLiveQuery] = useState("software");
+  const [liveSource, setLiveSource] = useState("");
+  const [liveRemoteOnly, setLiveRemoteOnly] = useState(false);
+  const [loadingLiveJobs, setLoadingLiveJobs] = useState(false);
   const [emailOpenId, setEmailOpenId] = useState<string | null>(null);
   const [emailDrafts, setEmailDrafts] = useState<Record<string, { subject: string; body: string }>>({});
   const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
@@ -93,10 +98,26 @@ export function JobsAndHrPage() {
     }
   }, [isVerifiedHr, selectedJobId, statusFilter]);
 
+  const loadLiveMarket = useCallback(async (roleQ: string, src: string, remOnly: boolean) => {
+    setLoadingLiveJobs(true);
+    try {
+      const res = await api.getPublicLiveJobs({ role: roleQ, source: src, remoteOnly: remOnly, limit: 18 });
+      setLiveJobsData(res);
+    } catch {
+      setLiveJobsData(null);
+    } finally {
+      setLoadingLiveJobs(false);
+    }
+  }, []);
+
   useEffect(() => {
-    if (subTab === "board") void loadBoard();
-    else void loadHr();
-  }, [subTab, loadBoard, loadHr]);
+    if (subTab === "board") {
+      void loadBoard();
+      void loadLiveMarket(liveQuery, liveSource, liveRemoteOnly);
+    } else {
+      void loadHr();
+    }
+  }, [subTab, loadBoard, loadHr, loadLiveMarket, liveSource, liveRemoteOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleApply = async (jobId: string) => {
     try {
@@ -261,6 +282,101 @@ export function JobsAndHrPage() {
               </ul>
             </Card>
           )}
+
+          <Card className="p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                  Live Real-World Market Jobs
+                  {liveJobsData ? ` (${liveJobsData.total_pool_size}+ live pool)` : ""}
+                </h4>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Aggregated from official public APIs (Jobicy, Arbeitnow &amp; Remotive, cached 6h, zero scraping). Copy any JD excerpt straight into Resume ATS Compare.
+                </p>
+              </div>
+              {liveJobsData && (
+                <div className="flex flex-wrap gap-1">
+                  {Object.entries(liveJobsData.source_counts).map(([k, cnt]) => (
+                    <Badge key={k} tone="slate">{k}: {cnt}</Badge>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <input
+                className="min-w-[180px] flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950"
+                placeholder="Search role (e.g. software, python, data, react, devops)…"
+                value={liveQuery}
+                onChange={(e) => setLiveQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && void loadLiveMarket(liveQuery, liveSource, liveRemoteOnly)}
+              />
+              <select
+                aria-label="Filter live jobs by source"
+                className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950"
+                value={liveSource}
+                onChange={(e) => setLiveSource(e.target.value)}
+              >
+                <option value="">All sources</option>
+                <option value="jobicy">Jobicy</option>
+                <option value="arbeitnow">Arbeitnow</option>
+                <option value="remotive">Remotive</option>
+              </select>
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400">
+                <input type="checkbox" checked={liveRemoteOnly} onChange={(e) => setLiveRemoteOnly(e.target.checked)} />
+                Remote only
+              </label>
+              <button
+                type="button"
+                disabled={loadingLiveJobs}
+                onClick={() => void loadLiveMarket(liveQuery, liveSource, liveRemoteOnly)}
+                className="rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+              >
+                {loadingLiveJobs ? "Searching…" : "Search"}
+              </button>
+            </div>
+            {loadingLiveJobs ? (
+              <LoadingState label="Fetching live listings…" />
+            ) : !liveJobsData || liveJobsData.jobs.length === 0 ? (
+              <EmptyState title="No matching live jobs" description="Try broadening the role query or clearing source/remote filters." />
+            ) : (
+              <div className="grid gap-2.5 md:grid-cols-2 lg:grid-cols-3 text-xs">
+                {liveJobsData.jobs.filter((j) => isSafeHttpsUrl(j.url)).map((j) => (
+                  <div key={j.url} className="flex flex-col justify-between gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+                    <div className="space-y-1">
+                      <div className="flex items-start gap-2">
+                        {isSafeHttpsUrl(j.company_logo) && (
+                          <img src={j.company_logo} alt="" className="h-7 w-7 shrink-0 rounded bg-white object-contain p-0.5 border border-zinc-200" loading="lazy" />
+                        )}
+                        <div className="min-w-0">
+                          <a href={j.url} target="_blank" rel="noreferrer" className="font-semibold text-zinc-900 hover:underline dark:text-zinc-100 line-clamp-2">
+                            {j.title}
+                          </a>
+                          <p className="text-[11px] text-zinc-500 truncate">{j.company} · {j.location}</p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        <Badge tone="slate">{j.source}</Badge>
+                        {j.remote && <Badge tone="emerald">Remote</Badge>}
+                        {j.salary && <Badge tone="amber">{j.salary}</Badge>}
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-zinc-100 pt-2 text-[11px] dark:border-zinc-800/70">
+                      <button
+                        type="button"
+                        onClick={() => void navigator.clipboard.writeText(`${j.title} — ${j.company}\n\n${j.description_excerpt}`).then(() => pushToast("success", "JD Copied", "Paste into Resume ATS Compare.")).catch(() => pushToast("error", "Copy Failed", "Could not copy."))}
+                        className="inline-flex items-center gap-1 text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100"
+                      >
+                        <Copy className="h-3 w-3" /> Copy JD
+                      </button>
+                      <a href={j.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium underline">
+                        Apply <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
         </div>
       )}
 

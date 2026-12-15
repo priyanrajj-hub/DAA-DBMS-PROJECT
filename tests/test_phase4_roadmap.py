@@ -35,6 +35,10 @@ def test_skill_gap_attributions_caching_and_no_adzuna_graceful(monkeypatch):
                     {"title": "Unsafe Link Job", "company_name": "C", "url": "http://bad.example/job/3", "description": "python"},
                 ]
             })
+        if "jobicy.com" in url:
+            return FakeResp({"jobs": []})
+        if "arbeitnow.com" in url:
+            return FakeResp({"data": []})
         if "ec.europa.eu/esco" in url:
             hits["esco"] += 1
             return FakeResp({"_embedded": {"results": [{"title": "containerisation"}]}})

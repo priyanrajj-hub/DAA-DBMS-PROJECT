@@ -44,6 +44,7 @@ def test_public_remote_jobs_preview_returns_attributed_https_jobs(monkeypatch):
         {"title": f"Engineer {i}", "company_name": f"Co {i}", "url": f"https://remotive.com/job/{i}"}
         for i in range(8)
     ] + [{"title": "Bad", "company_name": "Evil", "url": "javascript:alert(1)"}]
+    monkeypatch.setattr(career, "fetch_live_market_jobs", lambda *_a, **_kw: (sample, {"remotive": 8}, 8))
     monkeypatch.setattr(career, "fetch_remotive_jobs", lambda role: sample)
 
     client = TestClient(app)
@@ -52,7 +53,8 @@ def test_public_remote_jobs_preview_returns_attributed_https_jobs(monkeypatch):
     data = res.json()
     assert len(data["jobs"]) == 6
     assert all(j["url"].startswith("https://") for j in data["jobs"])
-    assert data["attribution"]["name"] == "Remotive"
+    assert "Remotive" in data["attribution"]["name"]
+    assert "Jobicy" in data["attribution"]["name"]
 
 
 def test_analyze_saved_resume_and_bulk_skills(monkeypatch):

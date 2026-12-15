@@ -76,7 +76,7 @@ export function SkillRoadmapPage() {
               Skill Gap Analyzer & Free Weekly Roadmap
             </h3>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Uses Remotive remote postings (cached 6h), O*NET subset (CC BY 4.0), ESCO taxonomy, and optional Adzuna India API. No scraping.
+              Uses Jobicy, Arbeitnow &amp; Remotive live postings (cached 6h), O*NET subset (CC BY 4.0), ESCO taxonomy, and optional Adzuna India API. No scraping.
             </p>
           </div>
           <Badge tone="slate">Verified Free Links</Badge>
@@ -146,7 +146,7 @@ export function SkillRoadmapPage() {
               </div>
             )}
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              India feed: {gaps.india_source_status}
+              Live sources: Jobicy {gaps.jobicy_count ?? 0} · Arbeitnow {gaps.arbeitnow_count ?? 0} · Remotive {gaps.remotive_count} · India feed: {gaps.india_source_status}
             </p>
             {gaps.have.length > 0 && (
               <div className="border-t border-zinc-200 pt-2 dark:border-zinc-800">

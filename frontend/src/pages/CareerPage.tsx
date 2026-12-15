@@ -225,7 +225,7 @@ export function CareerPage() {
               </div>
               <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-xs">
                 {publicJobs.jobs.filter((j) => isSafeHttpsUrl(j.url)).map((j) => (
-                  <li key={j.url} className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+                  <li key={j.url} className="rounded-lg border border-zinc-200 p-3 space-y-1 dark:border-zinc-800">
                     <a
                       href={j.url}
                       target="_blank"
@@ -235,7 +235,13 @@ export function CareerPage() {
                       <span>{j.title}</span>
                       <ExternalLink className="mt-0.5 h-3 w-3 shrink-0 text-zinc-400" />
                     </a>
-                    <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">{j.company}</p>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {j.company}{j.location ? ` · ${j.location}` : ""}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {j.source && <Badge tone="slate">{j.source}</Badge>}
+                      {j.salary && <Badge tone="emerald">{j.salary}</Badge>}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -582,10 +588,10 @@ export function CareerPage() {
 
                     <Card className="p-4 sm:p-5 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">Closest Live Jobs</h3>
+                        <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">Closest Live Market Jobs</h3>
                         {isSafeHttpsUrl(result.attribution?.url) && (
                           <a href={result.attribution.url} target="_blank" rel="noreferrer" className="text-[11px] text-zinc-500 underline hover:text-zinc-800 dark:text-zinc-400">
-                            Powered by {result.attribution.source}
+                            {result.attribution.source}
                           </a>
                         )}
                       </div>

@@ -8,6 +8,7 @@ Sources & Licenses:
 """
 from __future__ import annotations
 
+import html
 import logging
 import os
 import re
@@ -30,6 +31,8 @@ _local_lock = threading.Lock()
 _local_cache: OrderedDict[str, tuple[float, Any]] = OrderedDict()
 
 REMOTIVE_TTL_SECONDS = 6 * 3600       # <= 4 requests/day per query per Remotive guidelines
+JOBICY_TTL_SECONDS = 6 * 3600
+ARBEITNOW_TTL_SECONDS = 6 * 3600
 ADZUNA_TTL_SECONDS = 6 * 3600
 ESCO_TTL_SECONDS = 7 * 24 * 3600
 
@@ -39,6 +42,18 @@ ATTRIBUTIONS: dict[str, dict[str, str]] = {
         "license": "Remotive Public API Terms (attribution & link-back required; cached 6h)",
         "text": "Powered by Remotive — live remote jobs linked directly to original Remotive listings.",
         "url": "https://remotive.com",
+    },
+    "jobicy": {
+        "name": "Jobicy",
+        "license": "Jobicy Public Remote Jobs API (attribution & direct link-back; cached 6h)",
+        "text": "Live remote engineering & data roles via Jobicy.",
+        "url": "https://jobicy.com",
+    },
+    "arbeitnow": {
+        "name": "Arbeitnow",
+        "license": "Arbeitnow Public Job Board API (direct link-back; cached 6h)",
+        "text": "Live tech & global listings via Arbeitnow.",
+        "url": "https://www.arbeitnow.com",
     },
     "onet": {
         "name": "O*NET Database (curated subset)",
@@ -77,6 +92,10 @@ ONET_ROLE_SKILLS: dict[str, list[str]] = {
     "devops engineer": ["linux", "docker", "kubernetes", "aws", "terraform", "ci/cd", "github actions", "git", "python", "security"],
     "embedded engineer": ["c++", "embedded", "iot", "linux", "verilog", "vhdl", "matlab", "signal processing", "python", "git"],
     "cloud engineer": ["aws", "azure", "gcp", "docker", "kubernetes", "terraform", "linux", "networking", "security", "ci/cd"],
+    "data engineer": ["python", "sql", "postgresql", "spark", "airflow", "kafka", "dbt", "snowflake", "docker", "aws"],
+    "security engineer": ["security", "linux", "python", "networking", "oauth", "aws", "docker", "kubernetes", "ci/cd", "git"],
+    "qa engineer": ["testing", "pytest", "jest", "playwright", "python", "javascript", "sql", "ci/cd", "git", "rest"],
+    "android developer": ["java", "git", "rest", "testing", "sql", "firebase", "ci/cd", "data structures", "algorithms"],
 }
 
 # Free learning resources — every URL below returned HTTP 200 on 2026-12-14.
@@ -257,6 +276,23 @@ def _filter_and_rank_jobs(jobs: list[dict[str, Any]], norm_role: str) -> list[di
     return [j for _, j in scored]
 
 
+def _clean_text(raw: Any, max_len: int = 4000) -> str:
+    txt = html.unescape(re.sub(r"<[^>]+>", " ", str(raw or "")))
+    return re.sub(r"\s+", " ", txt).strip()[:max_len]
+
+
+def _format_jobicy_salary(j: dict[str, Any]) -> str:
+    lo = j.get("salaryMin") or j.get("annualSalaryMin")
+    hi = j.get("salaryMax") or j.get("annualSalaryMax")
+    cur = str(j.get("salaryCurrency") or "USD").strip()
+    if lo and hi:
+        try:
+            return f"{cur} {int(float(lo)):,}–{int(float(hi)):,}"
+        except (TypeError, ValueError):
+            return ""
+    return ""
+
+
 def fetch_remotive_jobs(role: str) -> list[dict[str, Any]]:
     """Fetch Remotive's public feed once per 6h (<= 4 req/day total) and filter locally by role relevance."""
     norm_role = role.strip().lower()[:60]
@@ -267,6 +303,7 @@ def fetch_remotive_jobs(role: str) -> list[dict[str, Any]]:
             res = httpx.get(
                 "https://remotive.com/api/remote-jobs",
                 params={"limit": 100},
+                headers={"User-Agent": "AllocIQ-Career-Platform/1.0"},
                 timeout=15.0,
             )
             res.raise_for_status()
@@ -275,11 +312,17 @@ def fetch_remotive_jobs(role: str) -> list[dict[str, Any]]:
                 jobs = []
             trimmed = [
                 {
-                    "title": str(j.get("title") or "Role"),
-                    "company_name": str(j.get("company_name") or "Company"),
-                    "category": str(j.get("category") or ""),
+                    "title": _clean_text(j.get("title") or "Role", 180),
+                    "company_name": _clean_text(j.get("company_name") or "Company", 120),
+                    "company_logo": str(j.get("company_logo") or "") if _safe_https_url(j.get("company_logo")) else "",
+                    "category": _clean_text(j.get("category") or "", 80),
+                    "location": _clean_text(j.get("candidate_required_location") or "Remote", 80),
+                    "remote": True,
+                    "salary": _clean_text(j.get("salary") or "", 80),
+                    "tags": [str(t)[:30] for t in (j.get("tags") or []) if str(t).strip()][:5],
                     "url": str(j.get("url") or ""),
-                    "description": re.sub(r"<[^>]+>", " ", str(j.get("description") or ""))[:4000],
+                    "description": _clean_text(j.get("description") or "", 4000),
+                    "published_at": str(j.get("publication_date") or ""),
                     "source": "remotive",
                 }
                 for j in jobs
@@ -289,6 +332,134 @@ def fetch_remotive_jobs(role: str) -> list[dict[str, Any]]:
         except (httpx.HTTPError, ValueError):
             return []
     return _filter_and_rank_jobs(trimmed, norm_role)
+
+
+def fetch_jobicy_jobs(role: str) -> list[dict[str, Any]]:
+    """Fetch Jobicy's public remote engineering & data feeds (cached 6h, zero scraping)."""
+    norm_role = role.strip().lower()[:60]
+    cache_key = "jobicy:tech_feed"
+    trimmed = _cache_get(cache_key)
+    if trimmed is None:
+        collected: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        for industry in ("engineering", "data-science"):
+            try:
+                res = httpx.get(
+                    "https://jobicy.com/api/v2/remote-jobs",
+                    params={"count": 50, "industry": industry},
+                    headers={"User-Agent": "AllocIQ-Career-Platform/1.0"},
+                    timeout=12.0,
+                )
+                res.raise_for_status()
+                items = res.json().get("jobs", [])
+                if not isinstance(items, list):
+                    continue
+                for j in items:
+                    if not isinstance(j, dict) or not _safe_https_url(j.get("url")):
+                        continue
+                    jid = str(j.get("id") or j.get("url"))
+                    if jid in seen_ids:
+                        continue
+                    seen_ids.add(jid)
+                    inds = j.get("jobIndustry") or []
+                    cat = ", ".join(str(x) for x in inds[:2]) if isinstance(inds, list) else str(inds)
+                    collected.append({
+                        "title": _clean_text(j.get("jobTitle") or "Role", 180),
+                        "company_name": _clean_text(j.get("companyName") or "Company", 120),
+                        "company_logo": str(j.get("companyLogo") or "") if _safe_https_url(j.get("companyLogo")) else "",
+                        "category": _clean_text(cat or industry, 80),
+                        "location": _clean_text(j.get("jobGeo") or "Remote", 80),
+                        "remote": True,
+                        "salary": _format_jobicy_salary(j),
+                        "tags": [str(x)[:30] for x in (j.get("jobType") or []) if str(x).strip()][:3] if isinstance(j.get("jobType"), list) else [],
+                        "url": str(j.get("url") or ""),
+                        "description": _clean_text(j.get("jobDescription") or j.get("jobExcerpt") or "", 4000),
+                        "published_at": str(j.get("pubDate") or ""),
+                        "source": "jobicy",
+                    })
+            except (httpx.HTTPError, ValueError):
+                continue
+        if not collected:
+            return []
+        trimmed = collected
+        _cache_set(cache_key, "jobicy", trimmed, JOBICY_TTL_SECONDS, ATTRIBUTIONS["jobicy"]["text"])
+    return _filter_and_rank_jobs(trimmed, norm_role)
+
+
+def fetch_arbeitnow_jobs(role: str) -> list[dict[str, Any]]:
+    """Fetch Arbeitnow's public job board feed (page 1, ~300 listings; cached 6h, zero scraping)."""
+    norm_role = role.strip().lower()[:60]
+    cache_key = "arbeitnow:feed_p1"
+    trimmed = _cache_get(cache_key)
+    if trimmed is None:
+        try:
+            res = httpx.get(
+                "https://www.arbeitnow.com/api/job-board-api",
+                headers={"User-Agent": "AllocIQ-Career-Platform/1.0"},
+                timeout=12.0,
+            )
+            res.raise_for_status()
+            items = res.json().get("data", [])
+            if not isinstance(items, list):
+                items = []
+            trimmed = [
+                {
+                    "title": _clean_text(j.get("title") or "Role", 180),
+                    "company_name": _clean_text(j.get("company_name") or "Company", 120),
+                    "company_logo": "",
+                    "category": _clean_text(", ".join(str(t) for t in (j.get("tags") or [])[:2]), 80),
+                    "location": _clean_text(j.get("location") or ("Remote" if j.get("remote") else "Global"), 80),
+                    "remote": bool(j.get("remote")),
+                    "salary": "",
+                    "tags": [str(t)[:30] for t in (j.get("tags") or []) if str(t).strip()][:5],
+                    "url": str(j.get("url") or ""),
+                    "description": _clean_text(j.get("description") or "", 4000),
+                    "published_at": str(j.get("created_at") or ""),
+                    "source": "arbeitnow",
+                }
+                for j in items
+                if isinstance(j, dict) and _safe_https_url(j.get("url"))
+            ]
+            _cache_set(cache_key, "arbeitnow", trimmed, ARBEITNOW_TTL_SECONDS, ATTRIBUTIONS["arbeitnow"]["text"])
+        except (httpx.HTTPError, ValueError):
+            return []
+    return _filter_and_rank_jobs(trimmed, norm_role)
+
+
+def fetch_live_market_jobs(
+    role: str = "",
+    *,
+    source: str = "",
+    remote_only: bool = False,
+) -> tuple[list[dict[str, Any]], dict[str, int], int]:
+    """Unified multi-source live jobs feed (Remotive + Jobicy + Arbeitnow), deduplicated & attributed."""
+    all_remotive = fetch_remotive_jobs("")
+    all_jobicy = fetch_jobicy_jobs("")
+    all_arbeitnow = fetch_arbeitnow_jobs("")
+
+    source_counts = {
+        "remotive": len(all_remotive),
+        "jobicy": len(all_jobicy),
+        "arbeitnow": len(all_arbeitnow),
+    }
+
+    combined: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str]] = set()
+    for j in all_jobicy + all_remotive + all_arbeitnow:
+        key = (str(j.get("title") or "").lower(), str(j.get("company_name") or "").lower())
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        combined.append(j)
+    total_pool = len(combined)
+
+    filtered = combined
+    if source in {"remotive", "jobicy", "arbeitnow"}:
+        filtered = [j for j in filtered if j.get("source") == source]
+    if remote_only:
+        filtered = [j for j in filtered if bool(j.get("remote"))]
+    ranked = _filter_and_rank_jobs(filtered, role.strip().lower()[:60]) if role.strip() else filtered
+    return ranked, source_counts, total_pool
 
 
 def fetch_adzuna_india_jobs(role: str) -> tuple[list[dict[str, Any]], bool]:
@@ -375,12 +546,12 @@ def compute_skill_gaps(
     user_skills: set[str],
 ) -> dict[str, Any]:
     """Compute ranked skill gaps with demand %, sample size, verified free resources, and attributions."""
-    remotive_jobs = fetch_remotive_jobs(role)
+    market_jobs, source_counts, _total_pool = fetch_live_market_jobs(role)
     india_jobs, india_configured = fetch_adzuna_india_jobs(role)
     esco_terms = fetch_esco_skills_for_role(role)
     onet_core = get_onet_skills_for_role(role)
 
-    all_jobs = remotive_jobs + india_jobs
+    all_jobs = market_jobs + india_jobs
     sample_size = len(all_jobs)
 
     demand: dict[str, int] = {s: 0 for s in SKILLS}
@@ -413,14 +584,17 @@ def compute_skill_gaps(
         else:
             gaps.append(entry)
 
-    sources_used = [ATTRIBUTIONS["remotive"], ATTRIBUTIONS["onet"], ATTRIBUTIONS["esco"]]
+    sources_used = [ATTRIBUTIONS["jobicy"], ATTRIBUTIONS["arbeitnow"], ATTRIBUTIONS["remotive"], ATTRIBUTIONS["onet"], ATTRIBUTIONS["esco"]]
     if india_configured:
         sources_used.append(ATTRIBUTIONS["adzuna_in"])
 
     return {
         "target_role": role.strip(),
         "sample_size": sample_size,
-        "remotive_count": len(remotive_jobs),
+        "remotive_count": sum(1 for j in market_jobs if j.get("source") == "remotive"),
+        "jobicy_count": sum(1 for j in market_jobs if j.get("source") == "jobicy"),
+        "arbeitnow_count": sum(1 for j in market_jobs if j.get("source") == "arbeitnow"),
+        "source_counts": source_counts,
         "india_jobs_count": len(india_jobs),
         "india_source_status": (
             f"Adzuna India active ({len(india_jobs)} jobs)"

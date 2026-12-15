@@ -698,6 +698,9 @@ export const api = {
       target_role: string;
       sample_size: number;
       remotive_count: number;
+      jobicy_count?: number;
+      arbeitnow_count?: number;
+      source_counts?: Record<string, number>;
       india_jobs_count: number;
       india_source_status: string;
       esco_related_terms: string[];
@@ -938,9 +941,37 @@ export const api = {
 
   getPublicRemoteJobs: (role = "software developer") =>
     request<{
-      jobs: { title: string; company: string; url: string }[];
+      jobs: { title: string; company: string; location?: string; salary?: string; source?: string; url: string }[];
+      total_pool_size?: number;
+      source_counts?: Record<string, number>;
       attribution: { name: string; license: string; text: string; url: string };
     }>(`/api/public/remote-jobs?role=${encodeURIComponent(role)}`),
+
+  getPublicLiveJobs: (params: { role?: string; source?: string; remoteOnly?: boolean; limit?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.role?.trim()) qs.set("role", params.role.trim());
+    if (params.source?.trim()) qs.set("source", params.source.trim());
+    if (params.remoteOnly) qs.set("remote_only", "true");
+    qs.set("limit", String(params.limit ?? 24));
+    return request<{
+      jobs: {
+        title: string;
+        company: string;
+        company_logo: string;
+        location: string;
+        remote: boolean;
+        salary: string;
+        tags: string[];
+        source: string;
+        url: string;
+        description_excerpt: string;
+      }[];
+      matched_count: number;
+      total_pool_size: number;
+      source_counts: Record<string, number>;
+      attributions: { name: string; license: string; text: string; url: string }[];
+    }>(`/api/public/live-jobs?${qs.toString()}`);
+  },
 
   addSkillsBulk: (skills: string[], source: "manual" | "resume" = "resume") =>
     request<{ added: number }>("/api/career/profile/skills/bulk", {
