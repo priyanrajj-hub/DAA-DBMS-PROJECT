@@ -118,5 +118,5 @@ class RequestHrVerificationRequest(BaseModel):
 
 
 class AdminSetRoleRequest(BaseModel):
-    role: str = Field(..., pattern="^(student|hr|admin)$")
+    role: str = Field(..., pattern="^(student|hr|trainer|coordinator|placement_officer|admin)$")
     hr_status: str | None = Field(None, pattern="^(none|pending|verified|rejected)$")

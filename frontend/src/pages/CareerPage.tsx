@@ -8,8 +8,10 @@ import { isSafeHttpsUrl } from "../lib/supabase";
 import { Badge, Card, EmptyState, ErrorState, LoadingState } from "../components/UiPrimitives";
 import { AuthPanel } from "./AuthPanel";
 
+const AdaptiveInterviewPage = lazy(() => import("./AdaptiveInterviewPage").then((m) => ({ default: m.AdaptiveInterviewPage })));
 const AssessmentsPage = lazy(() => import("./AssessmentsPage").then((m) => ({ default: m.AssessmentsPage })));
 const HrConnect = lazy(() => import("./HrConnect").then((m) => ({ default: m.HrConnect })));
+const InterviewRepoPage = lazy(() => import("./InterviewRepoPage").then((m) => ({ default: m.InterviewRepoPage })));
 const JobsAndHrPage = lazy(() => import("./JobsAndHrPage").then((m) => ({ default: m.JobsAndHrPage })));
 const PortfolioReviewPage = lazy(() => import("./PortfolioReviewPage").then((m) => ({ default: m.PortfolioReviewPage })));
 const SkillRoadmapPage = lazy(() => import("./SkillRoadmapPage").then((m) => ({ default: m.SkillRoadmapPage })));
@@ -24,6 +26,8 @@ const CAREER_TABS = [
   ["ats", "Resume ATS"],
   ["roadmap", "Skill Gap & Roadmap"],
   ["portfolio", "Portfolio Audit"],
+  ["interview-bank", "Interview Bank & RAG"],
+  ["ai-interview", "AI Interviewer"],
   ["jobs", "Jobs & HR"],
   ["assessments", "Assessments"],
   ["profile", "Profile & Resumes"],
@@ -280,6 +284,8 @@ export function CareerPage() {
           {tab === "profile" && <StudentProfilePage />}
           {tab === "roadmap" && <SkillRoadmapPage />}
           {tab === "portfolio" && <PortfolioReviewPage />}
+          {tab === "interview-bank" && <InterviewRepoPage />}
+          {tab === "ai-interview" && <AdaptiveInterviewPage />}
           {tab === "jobs" && <JobsAndHrPage />}
           {tab === "assessments" && <AssessmentsPage />}
           {tab === "hr" && <HrConnect />}

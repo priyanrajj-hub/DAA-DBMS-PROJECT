@@ -535,7 +535,7 @@ export const api = {
     request<{
       users: {
         id: string;
-        role: "student" | "hr" | "admin";
+        role: "student" | "hr" | "trainer" | "coordinator" | "placement_officer" | "admin";
         hr_status: "none" | "pending" | "verified" | "rejected";
         full_name: string;
         company_name: string;
@@ -546,7 +546,7 @@ export const api = {
 
   adminSetUserRole: (
     userId: string,
-    role: "student" | "hr" | "admin",
+    role: "student" | "hr" | "trainer" | "coordinator" | "placement_officer" | "admin",
     hrStatus?: "none" | "pending" | "verified" | "rejected"
   ) =>
     request<{ status: string; profile: Record<string, unknown> }>(
@@ -1303,4 +1303,216 @@ export const api = {
 
   markAllNotificationsRead: () =>
     request<{ status: string }>("/api/career/notifications/read-all", { method: "POST" }),
+
+  // Phase 13 — Problem 14.008: Interview Experience Repository & RAG Assistant
+  listExperiences: (params: { company?: string; role?: string; difficulty?: string; q?: string; technology?: string; topic?: string; round_type?: string } = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v?.trim()) qs.set(k, v.trim()); });
+    return request<{
+      experiences: {
+        id: string; company_name: string; role_title: string; department: string; batch_year: number | null;
+        rounds_json: { round_name: string; round_type: string; summary: string }[];
+        topics: string[]; technologies: string[]; technical_questions: string[]; hr_questions: string[];
+        difficulty: "easy" | "medium" | "hard"; outcome: string; prep_tips: string; overall_experience: string;
+        is_demo: boolean; created_at: string;
+      }[];
+      count: number;
+    }>(`/api/experiences?${qs.toString()}`);
+  },
+  listMyExperiences: () =>
+    request<{
+      experiences: { id: string; company_name: string; role_title: string; difficulty: string; outcome: string; status: string; created_at: string }[];
+    }>("/api/experiences/mine"),
+  submitExperience: (payload: Record<string, unknown>) =>
+    request<{ experience: Record<string, unknown>; message: string }>("/api/experiences", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  deleteExperience: (id: string) =>
+    request<{ status: string }>(`/api/experiences/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  askExperienceRepo: (question: string, company = "", role = "", includeAi = false) =>
+    request<{
+      answer: string;
+      sources: { id: string; company_name: string; role_title: string; difficulty: string; outcome: string; is_demo: boolean; relevance_score: number }[];
+      relevant_questions: string[];
+      topic_guidance: { topic: string; mentions: number; advice: string }[];
+      ai_used: boolean;
+    }>("/api/experiences/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, company, role, include_ai: includeAi }),
+    }),
+  staffListExperiences: (status = "") =>
+    request<{
+      experiences: {
+        id: string; company_name: string; role_title: string; department: string; batch_year: number | null;
+        difficulty: string; outcome: string; status: string; topics: string[]; technologies: string[];
+        technical_questions: string[]; hr_questions: string[]; is_demo: boolean; created_at: string;
+      }[];
+    }>(`/api/staff/experiences?status=${encodeURIComponent(status)}`),
+  staffUpdateExperienceStatus: (id: string, status: "pending" | "verified" | "rejected") =>
+    request<{ experience: Record<string, unknown> }>(`/api/staff/experiences/${encodeURIComponent(id)}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    }),
+  staffExperienceReports: () =>
+    request<{
+      total: number;
+      by_status: Record<string, number>;
+      by_difficulty: Record<string, number>;
+      by_company: { company: string; total: number; verified: number; selected: number; selection_rate_pct: number; modal_difficulty: string }[];
+      by_role: { role: string; total: number; selected: number; selection_rate_pct: number }[];
+      top_technologies: { name: string; count: number }[];
+      top_topics: { name: string; count: number }[];
+    }>("/api/staff/experiences/reports"),
+  staffExportExperiencesCsv: async () => {
+    const supaToken = supabaseTokenGetter ? supabaseTokenGetter() : null;
+    const headers: Record<string, string> = {};
+    if (supaToken) headers.Authorization = `Bearer ${supaToken}`;
+    const res = await fetch("/api/staff/experiences/export.csv", { headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "interview-experiences-report.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  // Phase 13 — Problem 14.009: Adaptive AI Interview & Evaluation Platform
+  listAiInterviewConfigs: () =>
+    request<{
+      configs: {
+        id: string; company_name: string; role_title: string; company_profile: string; job_description: string;
+        required_skills: string[]; knowledge_areas: string[]; target_department: string;
+        duration_minutes: number; question_count: number; shortlist_cutoff: number; status: string; is_demo: boolean;
+      }[];
+    }>("/api/ai-interview/configs"),
+  staffCreateAiConfig: (payload: Record<string, unknown>) =>
+    request<{ config: { id: string; role_title: string } }>("/api/staff/ai-interview/configs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  staffUpdateAiConfig: (cfgId: string, payload: { status?: string; shortlist_cutoff?: number }) =>
+    request<{ config: Record<string, unknown> }>(`/api/staff/ai-interview/configs/${encodeURIComponent(cfgId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  startAiInterview: (payload: { config_id: string; department: string; mode: string; identity_verified: boolean; identity_hash: string }) =>
+    request<{
+      session: { id: string; config_id: string; current_theta: number; current_difficulty: string; status: string; integrity_score: number; expires_at: string };
+      config: { id: string; company_name: string; role_title: string; duration_minutes: number; question_count: number; shortlist_cutoff: number };
+      current_turn: { id: string; turn_no: number; is_followup: boolean; difficulty: string; topic: string; question_text: string };
+    }>("/api/ai-interview/sessions/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  listMyAiSessions: () =>
+    request<{
+      sessions: {
+        id: string; config_id: string; department: string; current_theta: number; current_difficulty: string;
+        status: string; overall_score: number | null; integrity_score: number; shortlisted: boolean;
+        started_at: string; completed_at: string | null;
+        ai_interview_configs?: { company_name: string; role_title: string; duration_minutes: number; shortlist_cutoff: number };
+      }[];
+    }>("/api/ai-interview/sessions/mine"),
+  getAiSession: (sessionId: string) =>
+    request<{
+      session: {
+        id: string; config_id: string; department: string; current_theta: number; current_difficulty: string;
+        status: string; overall_score: number | null; integrity_score: number; shortlisted: boolean;
+        tab_switch_count: number; blur_count: number; paste_count: number; fullscreen_exit_count: number;
+        competency_scores_json: Record<string, number>;
+        report_json: {
+          overall_score?: number; competency_scores?: Record<string, number>; turns_answered?: number;
+          followups_triggered?: number; final_theta?: number; peak_difficulty?: string; integrity_score?: number;
+          shortlisted?: boolean; strengths?: string[]; gaps?: string[]; advice?: string[];
+          trajectory?: { turn: number; topic: string; difficulty: string; score: number; theta: number; is_followup: boolean }[];
+        };
+        expires_at: string;
+      };
+      config: { id: string; company_name: string; role_title: string; duration_minutes: number; question_count: number; shortlist_cutoff: number };
+      turns: {
+        id: string; turn_no: number; is_followup: boolean; difficulty: string; topic: string;
+        question_text: string; answer_text: string; transcript_source: string; theta_after: number | null;
+        score: number | null; competency_scores_json: Record<string, number>; feedback_text: string;
+        model_answer?: string; strengths_json: string[]; gaps_json: string[];
+      }[];
+    }>(`/api/ai-interview/sessions/${encodeURIComponent(sessionId)}`),
+  submitAiAnswer: (sessionId: string, payload: { turn_id: string; answer_text: string; transcript_source: "text" | "voice"; include_ai?: boolean }) =>
+    request<{
+      completed: boolean;
+      evaluated_turn: {
+        id: string; turn_no: number; is_followup: boolean; difficulty: string; topic: string;
+        question_text: string; answer_text: string; score: number; theta_after: number;
+        competency_scores_json: Record<string, number>; feedback_text: string; model_answer?: string;
+        strengths_json: string[]; gaps_json: string[];
+      };
+      next_turn: { id: string; turn_no: number; is_followup: boolean; difficulty: string; topic: string; question_text: string } | null;
+      session: { id: string; current_theta: number; current_difficulty: string; status: string; integrity_score: number };
+      report: Record<string, unknown> | null;
+    }>(`/api/ai-interview/sessions/${encodeURIComponent(sessionId)}/answer`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  logAiIntegrityEvent: (sessionId: string, eventType: string, detail: Record<string, unknown> = {}) =>
+    request<{ integrity_score: number; tab_switch_count: number; blur_count: number; paste_count: number; fullscreen_exit_count: number }>(
+      `/api/ai-interview/sessions/${encodeURIComponent(sessionId)}/event`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event_type: eventType, detail }),
+      }
+    ),
+  finishAiSession: (sessionId: string) =>
+    request<{ session: Record<string, unknown>; report: Record<string, unknown> }>(
+      `/api/ai-interview/sessions/${encodeURIComponent(sessionId)}/finish`,
+      { method: "POST" }
+    ),
+  staffCohortAnalytics: (cfgId: string, cutoff?: number, minIntegrity = 60) => {
+    const qs = new URLSearchParams();
+    if (cutoff !== undefined) qs.set("cutoff", String(cutoff));
+    qs.set("min_integrity", String(minIntegrity));
+    return request<{
+      config: { id: string; company_name: string; role_title: string; shortlist_cutoff: number };
+      total_completed: number;
+      total_sessions: number;
+      shortlisted_count: number;
+      shortlist_cutoff: number;
+      min_integrity: number;
+      avg_score: number;
+      rankings: {
+        rank: number; session_id: string; student_id: string; candidate_ref: string;
+        department: string; overall_score: number; percentile: number; final_theta: number;
+        integrity_score: number; shortlisted: boolean; completed_at: string | null;
+      }[];
+      by_department: { department: string; count: number; avg_score: number; max_score: number; shortlisted_count: number }[];
+    }>(`/api/staff/ai-interview/configs/${encodeURIComponent(cfgId)}/analytics?${qs.toString()}`);
+  },
+  staffExportCohortCsv: async (cfgId: string, cutoff?: number) => {
+    const supaToken = supabaseTokenGetter ? supabaseTokenGetter() : null;
+    const headers: Record<string, string> = {};
+    if (supaToken) headers.Authorization = `Bearer ${supaToken}`;
+    const qs = cutoff !== undefined ? `?cutoff=${cutoff}` : "";
+    const res = await fetch(`/api/staff/ai-interview/configs/${encodeURIComponent(cfgId)}/export.csv${qs}`, { headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `ai-interview-rankings-${cfgId.slice(0, 8)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 };

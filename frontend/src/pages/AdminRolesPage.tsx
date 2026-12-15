@@ -115,6 +115,9 @@ export function AdminRolesPage() {
               <option value="">All roles</option>
               <option value="student">Students</option>
               <option value="hr">Verified HR</option>
+              <option value="trainer">Trainers</option>
+              <option value="coordinator">Coordinators</option>
+              <option value="placement_officer">Placement Officers</option>
               <option value="admin">Admins</option>
             </select>
             <button
@@ -173,6 +176,21 @@ export function AdminRolesPage() {
                     <td className="py-2.5 text-right space-x-1.5 whitespace-nowrap">
                       {u.role === "student" && (
                         <>
+                          <select
+                            aria-label="Assign institutional role"
+                            defaultValue=""
+                            disabled={busyId === u.id}
+                            onChange={(e) => {
+                              const nextRole = e.target.value as UserRole;
+                              if (nextRole) void updateRole(u.id, nextRole, "none");
+                            }}
+                            className="rounded-md border border-zinc-300 bg-white px-2 py-1 text-[11px] dark:border-zinc-700 dark:bg-zinc-950"
+                          >
+                            <option value="">Set staff role…</option>
+                            <option value="trainer">Trainer</option>
+                            <option value="coordinator">Coordinator</option>
+                            <option value="placement_officer">Placement Officer</option>
+                          </select>
                           <button
                             type="button"
                             disabled={busyId === u.id}
