@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from core.auth import AuthUser, get_current_user, require_roles
+from core.career.adaptive_interview import evaluate_answer_rubric
 from core.career.interview_repo import (
     anonymize_list,
     anonymize_text,
@@ -188,6 +189,36 @@ def ask_preparation_assistant(payload: AskRepoBody, user: AuthUser = Depends(get
         payload.question,
         rows,
         ai_consent=bool(payload.include_ai and user.ai_consent),
+    )
+
+
+class PracticeEvalBody(BaseModel):
+    question: str = Field(..., min_length=5, max_length=600)
+    answer_text: str = Field(..., min_length=3, max_length=5000)
+    topic: str = Field("interview", max_length=80)
+    company: str = Field("", max_length=120)
+    role: str = Field("", max_length=140)
+    difficulty: str = Field("medium", pattern="^(easy|medium|hard)$")
+
+
+@router.post("/experiences/practice-eval")
+def evaluate_practice_answer(payload: PracticeEvalBody, user: AuthUser = Depends(get_current_user)):
+    """Interactive Q&A practice grader: scores student answer to a repository question on the 5-competency BARS rubric."""
+    enforce_rate_limit(f"user:{user.user_id}", "exp_practice_eval", limit=40, window_seconds=3600)
+    cfg = {
+        "company_name": payload.company or "Campus Drive",
+        "role_title": payload.role or "Software Engineer",
+        "job_description": f"{payload.question} {payload.topic}",
+        "required_skills": [payload.topic],
+        "knowledge_areas": [payload.topic],
+    }
+    return evaluate_answer_rubric(
+        payload.answer_text,
+        topic=payload.topic,
+        difficulty=payload.difficulty,
+        config=cfg,
+        question_text=payload.question,
+        ai_consent=user.ai_consent,
     )
 
 

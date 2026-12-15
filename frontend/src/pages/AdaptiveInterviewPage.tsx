@@ -91,6 +91,7 @@ export function AdaptiveInterviewPage() {
   const [answer, setAnswer] = useState("");
   const [sourceUsed, setSourceUsed] = useState<"text" | "voice">("text");
   const [includeAi, setIncludeAi] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(false);
   const [lastFeedback, setLastFeedback] = useState<Awaited<ReturnType<typeof api.submitAiAnswer>>["evaluated_turn"] | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [listening, setListening] = useState(false);
@@ -327,6 +328,7 @@ export function AdaptiveInterviewPage() {
         await openReport(finishedId);
       } else if (res.next_turn) {
         setCurrentTurn(res.next_turn);
+        if (autoSpeak) speakQuestion(res.next_turn.question_text);
       }
     } catch (e) {
       pushToast("error", "Submit Failed", e instanceof Error ? e.message : "Could not score answer.");
@@ -421,11 +423,37 @@ export function AdaptiveInterviewPage() {
               )}
               <button
                 type="button"
+                onClick={() => {
+                  if (!document.fullscreenElement) {
+                    void document.documentElement.requestFullscreen?.().catch(() => undefined);
+                  } else {
+                    void document.exitFullscreen?.().catch(() => undefined);
+                  }
+                }}
+                className="rounded border border-zinc-300 px-2 py-1 text-[11px] hover:bg-zinc-100 dark:border-zinc-700"
+              >
+                Fullscreen
+              </button>
+              <button
+                type="button"
                 onClick={() => void api.finishAiSession(activeSessId).then(async () => { const id = activeSessId; setActiveSessId(null); await loadPractice(); await openReport(id); })}
                 className="rounded border border-zinc-300 px-2 py-1 text-[11px] hover:bg-zinc-100 dark:border-zinc-700"
               >
                 Finish Early
               </button>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[11px] text-zinc-500">
+              <span>Progress: Question {Math.min(currentTurn.turn_no, activeCfg.question_count)} / {activeCfg.question_count}</span>
+              <span>Target depth: 40–120 words · STAR + trade-offs</span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+              <div
+                className="h-full bg-emerald-600 transition-all"
+                style={{ width: `${Math.min(100, Math.round((currentTurn.turn_no / Math.max(activeCfg.question_count, 1)) * 100))}%` }}
+              />
             </div>
           </div>
 
@@ -452,9 +480,16 @@ export function AdaptiveInterviewPage() {
                 {listening ? <><MicOff className="h-3.5 w-3.5" /> Stop Listening</> : <><Mic className="h-3.5 w-3.5" /> Speak Answer (ASR)</>}
               </button>
               <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-500">
-                <input type="checkbox" checked={includeAi} onChange={(e) => setIncludeAi(e.target.checked)} disabled={!profile?.ai_consent || !serverFlags.ai_configured} />
-                Gemini rubric note
+                <input type="checkbox" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} />
+                Auto-read questions (TTS)
               </label>
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-500">
+                <input type="checkbox" checked={includeAi} onChange={(e) => setIncludeAi(e.target.checked)} disabled={!profile?.ai_consent || !serverFlags.ai_configured} />
+                Gemini rubric &amp; Q&amp;A
+              </label>
+              <span className="text-[11px] tabular-nums text-zinc-500">
+                {answer.trim() ? answer.trim().split(/\s+/).length : 0} words
+              </span>
             </div>
             <button type="button" disabled={submitting || !answer.trim()} onClick={() => void handleSubmitAnswer()} className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900">
               <Send className="h-3.5 w-3.5" /> {submitting ? "Scoring…" : "Submit Answer"}
@@ -462,9 +497,19 @@ export function AdaptiveInterviewPage() {
           </div>
 
           {lastFeedback && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 text-xs space-y-1 dark:border-emerald-900/60 dark:bg-emerald-950/20">
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 text-xs space-y-2 dark:border-emerald-900/60 dark:bg-emerald-950/20">
               <p className="font-semibold">Previous Turn Score: {lastFeedback.score}/100 (θ → {Number(lastFeedback.theta_after).toFixed(2)})</p>
               <p className="text-zinc-700 dark:text-zinc-300">{lastFeedback.feedback_text}</p>
+              {lastFeedback.bars_evidence && (
+                <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3 text-[10px]">
+                  {Object.entries(lastFeedback.bars_evidence).map(([k, info]) => (
+                    <div key={k} className="rounded border border-emerald-200/70 bg-white/80 p-1.5 dark:border-emerald-900/40 dark:bg-zinc-950/50">
+                      <p className="font-semibold">{COMP_LABELS[k] || k}: L{info.level} ({info.label})</p>
+                      {info.evidence_quote && <p className="italic text-zinc-500 line-clamp-2">&ldquo;{info.evidence_quote}&rdquo;</p>}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </Card>
@@ -525,8 +570,21 @@ export function AdaptiveInterviewPage() {
           )}
 
           {mySessions.length > 0 && (
-            <Card className="p-4 space-y-2 text-xs">
+            <Card className="p-4 space-y-3 text-xs">
               <h4 className="font-semibold">My Longitudinal Readiness History</h4>
+              {mySessions.filter((s) => s.overall_score !== null).length >= 2 && (
+                <div className="h-40 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={[...mySessions].filter((s) => s.overall_score !== null).reverse().map((s, i) => ({ attempt: `#${i + 1}`, score: s.overall_score }))}>
+                      <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.25} />
+                      <XAxis dataKey="attempt" fontSize={10} />
+                      <YAxis domain={[0, 100]} fontSize={10} />
+                      <Tooltip />
+                      <Line type="monotone" dataKey="score" name="Readiness Score" stroke="#059669" strokeWidth={2} dot />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
               <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
                 {mySessions.map((s) => (
                   <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -611,6 +669,35 @@ export function AdaptiveInterviewPage() {
                 <p className="font-semibold">Improvement Advice</p>
                 {(reportData.session.report_json.advice ?? []).map((a) => <p key={a}>• {a}</p>)}
               </div>
+            </div>
+
+            {reportData.session.report_json.bars_summary && (
+              <div className="space-y-1.5 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                <h5 className="font-semibold">HireVue-Style BARS Competency Rubric (L1–L4)</h5>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5 text-[11px]">
+                  {Object.entries(reportData.session.report_json.bars_summary).map(([k, b]) => (
+                    <div key={k} className="rounded-lg border border-zinc-200 p-2 dark:border-zinc-800">
+                      <p className="font-semibold">{COMP_LABELS[k] || k}</p>
+                      <Badge tone={b.level >= 3 ? "emerald" : b.level === 2 ? "amber" : "rose"}>L{b.level}: {b.label}</Badge>
+                      <p className="mt-1 text-[10px] text-zinc-500">{b.anchor}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+              <h5 className="font-semibold">Session Integrity Audit Trail (Score: {reportData.session.integrity_score}/100)</h5>
+              <p className="text-[11px] text-zinc-500">
+                Tab switches: {reportData.session.tab_switch_count} · Window blurs: {reportData.session.blur_count} · Paste events: {reportData.session.paste_count} · Fullscreen exits: {reportData.session.fullscreen_exit_count}
+              </p>
+              {(reportData.events ?? []).length > 0 && (
+                <ul className="max-h-32 overflow-y-auto rounded border border-zinc-200 bg-zinc-50 p-2 text-[10px] space-y-0.5 dark:border-zinc-800 dark:bg-zinc-900/50">
+                  {(reportData.events ?? []).map((ev) => (
+                    <li key={ev.id}>• <strong>{ev.event_type}</strong> — {new Date(ev.created_at).toLocaleTimeString()}</li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             <div className="space-y-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">

@@ -1338,10 +1338,27 @@ export const api = {
       relevant_questions: string[];
       topic_guidance: { topic: string; mentions: number; advice: string }[];
       ai_used: boolean;
+      insufficient_data?: boolean;
+      retrieval_method?: string;
     }>("/api/experiences/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question, company, role, include_ai: includeAi }),
+    }),
+  practiceExperienceAnswer: (payload: { question: string; answer_text: string; topic?: string; company?: string; role?: string; difficulty?: string }) =>
+    request<{
+      score: number;
+      competencies: Record<string, number>;
+      bars_evidence: Record<string, { level: number; label: string; anchor: string; evidence_quote: string }>;
+      strengths: string[];
+      gaps: string[];
+      feedback_text: string;
+      should_probe: boolean;
+      probe_focus: string;
+    }>("/api/experiences/practice-eval", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
     }),
   staffListExperiences: (status = "") =>
     request<{
@@ -1432,7 +1449,9 @@ export const api = {
         tab_switch_count: number; blur_count: number; paste_count: number; fullscreen_exit_count: number;
         competency_scores_json: Record<string, number>;
         report_json: {
-          overall_score?: number; competency_scores?: Record<string, number>; turns_answered?: number;
+          overall_score?: number; competency_scores?: Record<string, number>;
+          bars_summary?: Record<string, { level: number; label: string; anchor: string }>;
+          turns_answered?: number;
           followups_triggered?: number; final_theta?: number; peak_difficulty?: string; integrity_score?: number;
           shortlisted?: boolean; strengths?: string[]; gaps?: string[]; advice?: string[];
           trajectory?: { turn: number; topic: string; difficulty: string; score: number; theta: number; is_followup: boolean }[];
@@ -1446,6 +1465,7 @@ export const api = {
         score: number | null; competency_scores_json: Record<string, number>; feedback_text: string;
         model_answer?: string; strengths_json: string[]; gaps_json: string[];
       }[];
+      events?: { id: number; event_type: string; detail: Record<string, unknown>; created_at: string }[];
     }>(`/api/ai-interview/sessions/${encodeURIComponent(sessionId)}`),
   submitAiAnswer: (sessionId: string, payload: { turn_id: string; answer_text: string; transcript_source: "text" | "voice"; include_ai?: boolean }) =>
     request<{
@@ -1454,6 +1474,7 @@ export const api = {
         id: string; turn_no: number; is_followup: boolean; difficulty: string; topic: string;
         question_text: string; answer_text: string; score: number; theta_after: number;
         competency_scores_json: Record<string, number>; feedback_text: string; model_answer?: string;
+        bars_evidence?: Record<string, { level: number; label: string; anchor: string; evidence_quote: string }>;
         strengths_json: string[]; gaps_json: string[];
       };
       next_turn: { id: string; turn_no: number; is_followup: boolean; difficulty: string; topic: string; question_text: string } | null;
