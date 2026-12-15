@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, FolderGit2, Globe, Sparkles, Trash2, XCircle } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../contexts/AuthContext";
+import { useToast } from "../components/Toast";
 import { Badge, Card, EmptyState, ErrorState } from "../components/UiPrimitives";
 
 type ReviewRes = Awaited<ReturnType<typeof api.reviewGithubRepo>>;
@@ -9,6 +10,7 @@ type HistoryItem = Awaited<ReturnType<typeof api.listPortfolioReviews>>["reviews
 
 export function PortfolioReviewPage() {
   const { profile, serverFlags } = useAuth();
+  const { pushToast } = useToast();
   const [ghUrl, setGhUrl] = useState("");
   const [pfUrl, setPfUrl] = useState("");
   const [includeAi, setIncludeAi] = useState(false);
@@ -207,7 +209,11 @@ export function PortfolioReviewPage() {
                   <button
                     type="button"
                     aria-label="Delete audit"
-                    onClick={() => void api.deletePortfolioReview(h.id).then(loadHistory)}
+                    onClick={() =>
+                      void api.deletePortfolioReview(h.id)
+                        .then(loadHistory)
+                        .catch((err) => pushToast("error", "Delete Failed", err instanceof Error ? err.message : "Could not delete audit."))
+                    }
                     className="rounded border border-rose-200 p-1 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400"
                   >
                     <Trash2 className="h-3 w-3" />

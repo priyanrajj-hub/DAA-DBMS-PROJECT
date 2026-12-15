@@ -42,15 +42,19 @@ export function StudentViewPage({
     try {
       const res = await api.getStudents(search, branch);
       setStudents(res.students);
-      if (res.students.length > 0 && (!selectedId || !res.students.some((s) => s.student_id === selectedId))) {
-        setSelectedId(initialStudentId ?? res.students[0].student_id);
-      }
+      setSelectedId((prev) => {
+        if (prev !== null && res.students.some((s) => s.student_id === prev)) return prev;
+        if (initialStudentId !== null && res.students.some((s) => s.student_id === initialStudentId)) {
+          return initialStudentId;
+        }
+        return res.students[0]?.student_id ?? null;
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load students.");
     } finally {
       setLoadingList(false);
     }
-  }, [search, branch, initialStudentId, selectedId]);
+  }, [search, branch, initialStudentId]);
 
   useEffect(() => {
     void fetchList();

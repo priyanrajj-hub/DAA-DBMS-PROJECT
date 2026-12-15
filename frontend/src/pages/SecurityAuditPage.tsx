@@ -13,20 +13,23 @@ import {
   ShieldCheck,
   Unlock,
 } from "lucide-react";
-import { api } from "../api/client";
+import { api, downloadAuthenticatedFile, isAuthHttpError } from "../api/client";
 import { useToast } from "../components/Toast";
 import { Badge, Card, ErrorState, LoadingState } from "../components/UiPrimitives";
 import type { AuditLogResponse, ReadinessResponse, SecurityStatus } from "../types/api";
 
 export function SecurityAuditPage({
   onSecurityChanged,
+  onOpenAuth,
 }: {
   onSecurityChanged?: (status: SecurityStatus) => void;
+  onOpenAuth?: () => void;
 }) {
   const { pushToast } = useToast();
   const [readiness, setReadiness] = useState<ReadinessResponse | null>(null);
   const [audit, setAudit] = useState<AuditLogResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authBlocked, setAuthBlocked] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [pinInput, setPinInput] = useState("");
@@ -36,6 +39,7 @@ export function SecurityAuditPage({
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setAuthBlocked(false);
     try {
       const [rd, al, st] = await Promise.all([
         api.getReadiness(),
@@ -46,11 +50,24 @@ export function SecurityAuditPage({
       setAudit(al);
       onSecurityChanged?.(st);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load Security & Audit Center");
+      if (isAuthHttpError(err)) {
+        setAuthBlocked(true);
+        setError(err instanceof Error ? err.message : "Admin sign-in required.");
+      } else {
+        setError(err instanceof Error ? err.message : "Failed to load Security & Audit Center");
+      }
     } finally {
       setLoading(false);
     }
   }, [onSecurityChanged]);
+
+  const handleDownload = async (url: string, fallback: string) => {
+    try {
+      await downloadAuthenticatedFile(url, fallback);
+    } catch (err) {
+      pushToast("error", "Download Failed", err instanceof Error ? err.message : "Could not download file.");
+    }
+  };
 
   useEffect(() => {
     void loadAll();
@@ -127,6 +144,34 @@ export function SecurityAuditPage({
   };
 
   if (loading && !readiness) return <LoadingState label="Auditing database triggers, locks, and compliance logs..." />;
+  if (authBlocked) {
+    return (
+      <Card className="p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <ShieldAlert className="mt-0.5 h-5 w-5 text-amber-600 dark:text-amber-400" />
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                Admin Sign-In Required for Security &amp; Audit Logs
+              </h2>
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                Operational audit logs, PIN lock controls, and drive snapshots are restricted to verified administrators.
+              </p>
+            </div>
+          </div>
+          {onOpenAuth && (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="rounded-lg bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+            >
+              Sign in via Career Hub
+            </button>
+          )}
+        </div>
+      </Card>
+    );
+  }
   if (error || !readiness || !audit) return <ErrorState message={error ?? "Missing readiness"} onRetry={loadAll} />;
 
   const filteredLogs = audit.logs.filter(
@@ -262,14 +307,14 @@ export function SecurityAuditPage({
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 pt-4 text-xs dark:border-zinc-800">
             <span className="text-zinc-500">University Archival &amp; NAAC Snapshot</span>
-            <a
-              href="/api/export/snapshot.json"
-              download
+            <button
+              type="button"
+              onClick={() => void handleDownload("/api/export/snapshot.json", "allociq_drive_snapshot.json")}
               className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
             >
               <Archive className="h-3.5 w-3.5 text-emerald-600" />
               Download Drive Snapshot JSON
-            </a>
+            </button>
           </div>
         </Card>
 
@@ -346,14 +391,14 @@ export function SecurityAuditPage({
                 </option>
               ))}
             </select>
-            <a
-              href="/api/security/audit-log/csv"
-              download
+            <button
+              type="button"
+              onClick={() => void handleDownload("/api/security/audit-log/csv", "allociq_audit_log.csv")}
               className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
             >
               <Download className="h-3.5 w-3.5 text-emerald-600" />
               Export Audit CSV
-            </a>
+            </button>
           </div>
         </div>
 

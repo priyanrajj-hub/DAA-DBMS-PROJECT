@@ -189,7 +189,17 @@ export function JobsAndHrPage() {
                       <div className="flex items-center gap-2 text-xs">
                         <Badge tone="emerald"><CheckCircle2 className="h-3 w-3" /> {j.my_application.status}</Badge>
                         {j.my_application.status !== "withdrawn" && (
-                          <button type="button" onClick={() => void api.withdrawApplication(j.my_application!.id).then(loadBoard)} className="underline text-zinc-500 hover:text-rose-600">Withdraw</button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void api.withdrawApplication(j.my_application!.id)
+                                .then(loadBoard)
+                                .catch((err) => pushToast("error", "Withdraw Failed", err instanceof Error ? err.message : "Could not withdraw application."))
+                            }
+                            className="underline text-zinc-500 hover:text-rose-600"
+                          >
+                            Withdraw
+                          </button>
                         )}
                       </div>
                     ) : (
@@ -330,7 +340,11 @@ export function JobsAndHrPage() {
                         <select
                           value={a.status}
                           aria-label="Update candidate status"
-                          onChange={(e) => void api.hrUpdateAppStatus(a.id, e.target.value).then(loadHr)}
+                          onChange={(e) =>
+                            void api.hrUpdateAppStatus(a.id, e.target.value)
+                              .then(loadHr)
+                              .catch((err) => pushToast("error", "Update Failed", err instanceof Error ? err.message : "Could not update status."))
+                          }
                           className="rounded-md border border-zinc-300 bg-white px-2 py-1 text-[11px] dark:border-zinc-700 dark:bg-zinc-950"
                         >
                           {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -424,7 +438,9 @@ export function JobsAndHrPage() {
                         onClick={() => {
                           const txt = (noteDrafts[a.id] || "").trim();
                           if (!txt) return;
-                          void api.hrAddNote(a.id, txt).then(() => { setNoteDrafts({ ...noteDrafts, [a.id]: "" }); return loadHr(); });
+                          void api.hrAddNote(a.id, txt)
+                            .then(() => { setNoteDrafts({ ...noteDrafts, [a.id]: "" }); return loadHr(); })
+                            .catch((err) => pushToast("error", "Note Failed", err instanceof Error ? err.message : "Could not save note."));
                         }}
                         className="rounded-md border border-zinc-300 px-3 py-1 text-[11px] font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800 shrink-0"
                       >

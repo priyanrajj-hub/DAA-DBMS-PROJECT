@@ -35,6 +35,30 @@
   display: none !important;
 }
 
+.dark .react-flow__controls {
+  border-color: #3f3f46 !important;
+  background-color: #18181b !important;
+}
+.dark .react-flow__controls-button {
+  background-color: #18181b !important;
+  border-bottom-color: #27272a !important;
+  color: #e4e4e7 !important;
+  fill: #e4e4e7 !important;
+}
+.dark .react-flow__controls-button:hover {
+  background-color: #27272a !important;
+}
+.dark .react-flow__controls-button svg {
+  fill: #e4e4e7 !important;
+}
+.dark .react-flow__minimap {
+  background-color: #18181b !important;
+  border-color: #3f3f46 !important;
+}
+.dark .react-flow__minimap-mask {
+  fill: rgba(9, 9, 11, 0.72) !important;
+}
+
 @media print {
   .no-print {
     display: none !important;
