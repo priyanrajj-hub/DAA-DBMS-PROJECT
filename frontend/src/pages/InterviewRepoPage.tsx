@@ -49,6 +49,13 @@ export function InterviewRepoPage() {
 
   // Submit state
   const [myItems, setMyItems] = useState<MyExpRow[]>([]);
+  const [roundsDraft, setRoundsDraft] = useState<{ round_name: string; round_type: string; summary: string }[]>([
+    { round_name: "Round 1", round_type: "Online Assessment", summary: "" },
+  ]);
+  const [practiceQ, setPracticeQ] = useState<{ question: string; topic: string; company: string; role: string; difficulty: string } | null>(null);
+  const [practiceAns, setPracticeAns] = useState("");
+  const [practiceBusy, setPracticeBusy] = useState(false);
+  const [practiceEval, setPracticeEval] = useState<Awaited<ReturnType<typeof api.practiceExperienceAnswer>> | null>(null);
   const [draft, setDraft] = useState({
     company_name: "",
     role_title: "",
@@ -133,11 +140,9 @@ export function InterviewRepoPage() {
     e.preventDefault();
     setSubmitting(true);
     try {
-      const rounds = draft.round_summary
-        .split("\n")
-        .map((ln) => ln.trim())
-        .filter(Boolean)
-        .map((ln, idx) => ({ round_name: `Round ${idx + 1}`, round_type: "Technical", summary: ln }));
+      const rounds = roundsDraft
+        .filter((r) => r.summary.trim().length > 0)
+        .map((r, idx) => ({ round_name: r.round_name.trim() || `Round ${idx + 1}`, round_type: r.round_type, summary: r.summary.trim() }));
       const res = await api.submitExperience({
         company_name: draft.company_name,
         role_title: draft.role_title,
@@ -156,6 +161,7 @@ export function InterviewRepoPage() {
       });
       pushToast("success", "Feedback Submitted", res.message);
       setDraft({ ...draft, company_name: "", role_title: "", topics: "", technologies: "", technical_questions: "", hr_questions: "", round_summary: "", prep_tips: "", overall_experience: "" });
+      setRoundsDraft([{ round_name: "Round 1", round_type: "Online Assessment", summary: "" }]);
       await loadMine();
     } catch (err) {
       pushToast("error", "Submit Failed", err instanceof Error ? err.message : "Could not submit experience.");
@@ -273,8 +279,23 @@ export function InterviewRepoPage() {
                         {exp.technical_questions.length > 0 && (
                           <div className="space-y-1">
                             <p className="font-semibold">Technical Questions Asked</p>
-                            <ul className="space-y-1 text-zinc-700 dark:text-zinc-300">
-                              {exp.technical_questions.map((q, i) => <li key={i}>• {q}</li>)}
+                            <ul className="space-y-1.5 text-zinc-700 dark:text-zinc-300">
+                              {exp.technical_questions.map((q, i) => (
+                                <li key={i} className="flex flex-wrap items-center justify-between gap-2">
+                                  <span>• {q}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPracticeQ({ question: q, topic: exp.topics[0] || exp.technologies[0] || "technical", company: exp.company_name, role: exp.role_title, difficulty: exp.difficulty });
+                                      setPracticeAns("");
+                                      setPracticeEval(null);
+                                    }}
+                                    className="rounded border border-zinc-300 px-2 py-0.5 text-[10px] hover:bg-zinc-100 dark:border-zinc-700"
+                                  >
+                                    Practice Q&amp;A
+                                  </button>
+                                </li>
+                              ))}
                             </ul>
                           </div>
                         )}
@@ -340,9 +361,14 @@ export function InterviewRepoPage() {
           {ragResult && (
             <div className="grid gap-4 lg:grid-cols-3">
               <Card className="p-4 space-y-3 lg:col-span-2 text-xs">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="font-semibold">Grounded Preparation Guidance</h4>
-                  <Badge tone={ragResult.ai_used ? "emerald" : "slate"}>{ragResult.ai_used ? "Gemini RAG" : "Deterministic RAG"}</Badge>
+                  <div className="flex gap-1.5">
+                    {ragResult.insufficient_data && <Badge tone="amber">Abstained — low match</Badge>}
+                    <Badge tone={ragResult.ai_used ? "emerald" : "slate"}>
+                      {ragResult.ai_used ? "Gemini + Hybrid RRF" : "Hybrid RRF (Lexical + Vector)"}
+                    </Badge>
+                  </div>
                 </div>
                 <p className="whitespace-pre-wrap leading-relaxed text-zinc-800 dark:text-zinc-200">{ragResult.answer}</p>
                 {ragResult.topic_guidance.length > 0 && (
@@ -403,7 +429,27 @@ export function InterviewRepoPage() {
                 <input className={inputCls} placeholder="Topics (comma-separated: DSA, SQL, OS)" value={draft.topics} onChange={(e) => setDraft({ ...draft, topics: e.target.value })} />
                 <input className={`${inputCls} sm:col-span-2`} placeholder="Technologies (comma-separated: python, react, docker)" value={draft.technologies} onChange={(e) => setDraft({ ...draft, technologies: e.target.value })} />
               </div>
-              <textarea rows={2} className={inputCls} placeholder="Interview rounds (one round summary per line)…" value={draft.round_summary} onChange={(e) => setDraft({ ...draft, round_summary: e.target.value })} />
+              <div className="space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+                <div className="flex items-center justify-between">
+                  <p className="font-semibold">Structured Interview Rounds</p>
+                  <button
+                    type="button"
+                    onClick={() => setRoundsDraft((prev) => [...prev, { round_name: `Round ${prev.length + 1}`, round_type: "Technical", summary: "" }])}
+                    className="rounded border border-zinc-300 px-2 py-0.5 text-[10px] hover:bg-zinc-100 dark:border-zinc-700"
+                  >
+                    + Add Round
+                  </button>
+                </div>
+                {roundsDraft.map((rd, idx) => (
+                  <div key={idx} className="grid gap-2 sm:grid-cols-4">
+                    <input className={inputCls} value={rd.round_name} onChange={(e) => setRoundsDraft((p) => p.map((x, i) => (i === idx ? { ...x, round_name: e.target.value } : x)))} placeholder="Round name" />
+                    <select className={inputCls} value={rd.round_type} onChange={(e) => setRoundsDraft((p) => p.map((x, i) => (i === idx ? { ...x, round_type: e.target.value } : x)))}>
+                      {["Online Assessment", "Coding", "Technical", "System Design", "Managerial", "HR"].map((rt) => <option key={rt} value={rt}>{rt}</option>)}
+                    </select>
+                    <input className={`${inputCls} sm:col-span-2`} value={rd.summary} onChange={(e) => setRoundsDraft((p) => p.map((x, i) => (i === idx ? { ...x, summary: e.target.value } : x)))} placeholder="Topics & format covered in this round…" />
+                  </div>
+                ))}
+              </div>
               <textarea rows={3} className={inputCls} placeholder="Technical questions asked (one question per line)…" value={draft.technical_questions} onChange={(e) => setDraft({ ...draft, technical_questions: e.target.value })} />
               <textarea rows={2} className={inputCls} placeholder="HR / Behavioral questions (one per line)…" value={draft.hr_questions} onChange={(e) => setDraft({ ...draft, hr_questions: e.target.value })} />
               <textarea rows={2} className={inputCls} placeholder="Preparation tips for junior students…" value={draft.prep_tips} onChange={(e) => setDraft({ ...draft, prep_tips: e.target.value })} />
@@ -461,6 +507,26 @@ export function InterviewRepoPage() {
                 </div>
               </Card>
               <Card className="p-4 space-y-2 text-xs">
+                <h4 className="font-semibold">Role-wise Report &amp; Top Topics</h4>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="border-b border-zinc-200 text-zinc-500 dark:border-zinc-800">
+                      <tr><th className="py-1.5">Role</th><th>Entries</th><th>Selected</th><th>Rate</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                      {report.by_role.map((r) => (
+                        <tr key={r.role}><td className="py-1.5 font-medium">{r.role}</td><td>{r.total}</td><td>{r.selected}</td><td>{r.selection_rate_pct}%</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {report.top_topics.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                    {report.top_topics.slice(0, 10).map((t) => <Badge key={t.name} tone="slate">{t.name}: {t.count}</Badge>)}
+                  </div>
+                )}
+              </Card>
+              <Card className="p-4 space-y-2 text-xs lg:col-span-2">
                 <h4 className="font-semibold">Top Technologies Asked</h4>
                 <div className="h-52 w-full">
                   <ResponsiveContainer width="100%" height="100%">
@@ -497,6 +563,51 @@ export function InterviewRepoPage() {
                 </div>
               </div>
             ))}
+          </Card>
+        </div>
+      )}
+
+      {practiceQ && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <Card className="w-full max-w-lg p-5 space-y-3 text-xs">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-semibold">Interactive Q&amp;A Practice</h4>
+                <p className="text-[11px] text-zinc-500">{practiceQ.company} · {practiceQ.role} · {practiceQ.difficulty}</p>
+              </div>
+              <button type="button" onClick={() => setPracticeQ(null)} className="rounded border border-zinc-300 px-2 py-0.5 text-[11px] dark:border-zinc-700">Close</button>
+            </div>
+            <p className="rounded bg-zinc-50 p-2.5 font-medium dark:bg-zinc-900">{practiceQ.question}</p>
+            <textarea rows={4} className={inputCls} value={practiceAns} onChange={(e) => setPracticeAns(e.target.value)} placeholder="Type your practice answer (cover concept, steps, trade-offs, and example)…" />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={practiceBusy || practiceAns.trim().length < 3}
+                onClick={() => {
+                  setPracticeBusy(true);
+                  void api.practiceExperienceAnswer({ ...practiceQ, answer_text: practiceAns })
+                    .then((res) => setPracticeEval(res))
+                    .catch((e) => pushToast("error", "Eval Failed", e instanceof Error ? e.message : "Failed."))
+                    .finally(() => setPracticeBusy(false));
+                }}
+                className="rounded-lg bg-zinc-900 px-3.5 py-1.5 font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+              >
+                {practiceBusy ? "Scoring…" : "Score My Answer"}
+              </button>
+            </div>
+            {practiceEval && (
+              <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/20">
+                <p className="font-semibold">BARS Rubric Score: {practiceEval.score}/100</p>
+                <p className="text-zinc-700 dark:text-zinc-300">{practiceEval.feedback_text}</p>
+                <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                  {Object.entries(practiceEval.bars_evidence).map(([k, b]) => (
+                    <div key={k} className="rounded bg-white/80 p-1.5 dark:bg-zinc-950/50">
+                      <strong>{k.replace("_", " ")}:</strong> L{b.level} ({b.label})
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </Card>
         </div>
       )}

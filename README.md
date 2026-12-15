@@ -340,11 +340,23 @@ In addition to the SQLite 3NF allocation engine and SQL Console, AllocIQ runs a 
 - **Messaging, Interviews & Notifications (`0007`)**: Realtime chat with unread counts, attachments, block/report controls, timezone-aware `.ics` interview invites, WebRTC + Jitsi video calls (`Permissions-Policy: camera=(self), microphone=(self)`), and in-app + optional Resend email notifications.
 - **Environment variables**: Copy [`.env.example`](.env.example) to `.env.local` (never expose `SUPABASE_SERVICE_ROLE_KEY` with a `VITE_` prefix).
 
-### Recent Release History
-- [PR #1](https://github.com/priyanrajj-hub/DAA-DBMS-PROJECT/pull/1): Career Platform (Phases 1–9) & RPC grant hardening (`0001`–`0009`)
-- [PR #2](https://github.com/priyanrajj-hub/DAA-DBMS-PROJECT/pull/2): QA bug fixes, dark-mode ReactFlow Controls/MiniMap, mobile overflow fix, authenticated exports, WebRTC glare fix & RLS perf/FK indexes (`0010`)
-- [PR #3](https://github.com/priyanrajj-hub/DAA-DBMS-PROJECT/pull/3): Connected accounts (LinkedIn, Instagram, Email, live LeetCode GraphQL), HR email fallback & server-graded HR Assessments (`0011`)
-- [PR #4](https://github.com/priyanrajj-hub/DAA-DBMS-PROJECT/pull/4): Direct HR calling (`tel:`, WebRTC, Jitsi), live 5-signal candidate scan, LinkedIn PDF/text export audit & ATS improvement plan (`0012`)
+- **Recent Release History**:
+  - [PR #1](https://github.com/priyanrajj-hub/DAA-DBMS-PROJECT/pull/1): Career Platform (Phases 1–9) & RPC grant hardening (`0001`–`0009`)
+  - [PR #2](https://github.com/priyanrajj-hub/DAA-DBMS-PROJECT/pull/2): QA bug fixes, dark-mode ReactFlow Controls/MiniMap, mobile overflow fix, authenticated exports, WebRTC glare fix & RLS perf/FK indexes (`0010`)
+  - [PR #3](https://github.com/priyanrajj-hub/DAA-DBMS-PROJECT/pull/3): Connected accounts (LinkedIn, Instagram, Email, live LeetCode GraphQL), HR email fallback & server-graded HR Assessments (`0011`)
+  - [PR #4](https://github.com/priyanrajj-hub/DAA-DBMS-PROJECT/pull/4): Direct HR calling (`tel:`, WebRTC, Jitsi), live 5-signal candidate scan, LinkedIn PDF/text export audit & ATS improvement plan (`0012`)
+  - [PR #5](https://github.com/priyanrajj-hub/DAA-DBMS-PROJECT/pull/5): Live real-world market jobs pool (**400+ postings** from Jobicy, Arbeitnow & Remotive, cached 6h)
+  - [PR #6](https://github.com/priyanrajj-hub/DAA-DBMS-PROJECT/pull/6): SAH Problems **14.008** (Interview Experience Repository & RAG) & **14.009** (Adaptive IRT AI Interviewer, `0013`)
+
+### SAH 2026 Placement & Careers Suite (Problems 14.008 & 14.009)
+- **Problem 14.008 (`SAH/2026/S-4/0025`) — Interview Experience Repository & AI Prep Assistant**:
+  - Structured multi-round submission (`Online Assessment | Coding | Technical | System Design | Managerial | HR`), auto-anonymization (strips emails, phones, social links, roll numbers, self-identifying names), Postgres `tsvector` + GIN search, moderation workflow, company- and role-wise reports + formula-safe CSV export.
+  - **Hybrid RRF (Lexical + Dense Hash Vector) RAG** with strict abstention guard (`insufficient_data` when no reliable match exists), inline `[Source #N]` citations, optional consent-gated Gemini synthesis, and interactive **Practice Q&A** BARS scoring directly on any historical question.
+- **Problem 14.009 (`SAH/2026/S-4/018`) — Adaptive AI Interview & Evaluation Platform**:
+  - Expanded RBAC roles (`student`, `hr`, `trainer`, `coordinator`, `placement_officer`, `admin`), Placement Cell JD configurator, **1PL Rasch IRT** adaptive difficulty (`easy → medium → hard`) with JD-grounded prompts & targeted follow-up probing.
+  - Timed 30-min voice/text sessions via browser-native **Web Speech API** (ASR auto-transcription + TTS auto-read), optional webcam presence acknowledgment (SHA-256 hash, zero biometric storage), fullscreen toggle, and **timestamped integrity event timeline** (`tab_switch`, `window_blur`, `paste`, `fullscreen_exit`).
+  - **HireVue-aligned BARS L1–L4 Rubric** across 5 competencies with verbatim evidence quotes, Radar & trajectory infographic report, longitudinal readiness trend chart, cohort rankings/percentiles, interactive shortlist cutoff slider, department analytics, and CSV export.
+  - **Verified Concurrency** (*in-process & FastAPI ASGI load tests with thread-safe mock store*): **120 simultaneous IRT sessions in `70.9 ms` (`p95 = 0.72 ms`)** and **105 simultaneous HTTP multi-turn API sessions with 0 errors**. *(Cloud Postgres pooler load under 100+ real external HTTP users remains untested on free tier.)*
 
 ### Data Source Licenses & Attribution
 - **Remotive / Jobicy / Arbeitnow**: Real live jobs aggregated from official public APIs (linked directly to original listings; cached 6h, zero scraping).

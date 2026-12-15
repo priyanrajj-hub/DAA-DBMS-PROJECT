@@ -1,6 +1,7 @@
 """Problem 14.008: Anonymization, RAG retrieval, preparation Q&A assistant, and reporting for placement interview experiences."""
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import re
@@ -54,13 +55,36 @@ def _tokens(text: str) -> list[str]:
     return [w for w in words if w not in _STOP]
 
 
+def _hash_vec(text: str, dims: int = 128) -> list[float]:
+    """Deterministic L2-normalized local embedding vector (zero external cost)."""
+    vec = [0.0] * dims
+    toks = _tokens(text)
+    if not toks:
+        return vec
+    for tok in toks:
+        h = int(hashlib.blake2b(tok.encode("utf-8"), digest_size=4).hexdigest(), 16)
+        idx = h % dims
+        sign = 1.0 if ((h >> 16) & 1) == 0 else -1.0
+        vec[idx] += sign
+    norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+    return [v / norm for v in vec]
+
+
+def _cosine(a: list[float], b: list[float]) -> float:
+    return sum(x * y for x, y in zip(a, b))
+
+
 def retrieve_relevant_experiences(
     query: str,
     experiences: list[dict[str, Any]],
     *,
     top_k: int = 5,
+    rrf_k: int = 60,
 ) -> list[tuple[float, dict[str, Any]]]:
-    """Hybrid lexical + TF-IDF cosine retrieval strictly over verified anonymized experiences."""
+    """Hybrid BM25-style lexical + local dense vector retrieval fused via Reciprocal Rank Fusion (RRF).
+
+    Strictly abstains (returns []) when a non-empty query shares zero meaningful overlap with the repository.
+    """
     q_toks = _tokens(query)
     if not experiences:
         return []
@@ -68,12 +92,20 @@ def retrieve_relevant_experiences(
         return [(1.0, e) for e in experiences[:top_k]]
 
     docs_toks: list[list[str]] = []
+    docs_blobs: list[str] = []
     df: Counter[str] = Counter()
     for exp in experiences:
+        # Structure-aware concatenation preserving round metadata headers
+        round_chunks = " ".join(
+            f"[Round {rd.get('round_name', '')} {rd.get('round_type', '')}: {rd.get('summary', '')}]"
+            for rd in (exp.get("rounds_json") or [])
+            if isinstance(rd, dict)
+        )
         blob = " ".join([
             str(exp.get("company_name") or ""),
             str(exp.get("role_title") or ""),
             str(exp.get("department") or ""),
+            round_chunks,
             " ".join(exp.get("topics") or []),
             " ".join(exp.get("technologies") or []),
             " ".join(exp.get("technical_questions") or []),
@@ -83,31 +115,49 @@ def retrieve_relevant_experiences(
         ])
         toks = _tokens(blob)
         docs_toks.append(toks)
+        docs_blobs.append(blob)
         for t in set(toks):
             df[t] += 1
 
     n_docs = len(experiences)
     q_counts = Counter(q_toks)
-    scored: list[tuple[float, dict[str, Any]]] = []
-    for exp, d_toks in zip(experiences, docs_toks):
+    q_vec = _hash_vec(query)
+
+    lex_ranked: list[tuple[int, float]] = []
+    vec_ranked: list[tuple[int, float]] = []
+    for idx, (exp, d_toks, blob) in enumerate(zip(experiences, docs_toks, docs_blobs)):
         d_counts = Counter(d_toks)
-        score = 0.0
+        lex_score = 0.0
         company_low = str(exp.get("company_name") or "").lower()
         role_low = str(exp.get("role_title") or "").lower()
         for t, qf in q_counts.items():
             idf = math.log(1.0 + (n_docs / (1.0 + df.get(t, 0))))
             if t in company_low:
-                score += 4.5 * idf
+                lex_score += 4.5 * idf
             if t in role_low:
-                score += 2.5 * idf
+                lex_score += 2.5 * idf
             if t in d_counts:
-                score += qf * (1.0 + math.log(d_counts[t])) * idf
-        if score > 0:
-            scored.append((round(score, 3), exp))
-    scored.sort(key=lambda pair: pair[0], reverse=True)
-    if not scored:
-        return [(0.0, e) for e in experiences[:min(3, top_k)]]
-    return scored[:top_k]
+                lex_score += qf * (1.0 + math.log(d_counts[t])) * idf
+        cos_sim = _cosine(q_vec, _hash_vec(blob))
+        if lex_score > 0:
+            lex_ranked.append((idx, lex_score))
+        if cos_sim > 0.08:
+            vec_ranked.append((idx, cos_sim))
+
+    # Strict abstention guard: if neither lexical nor dense semantic search matched meaningfully, abstain!
+    if not lex_ranked and not any(sim >= 0.25 for _, sim in vec_ranked):
+        return []
+
+    lex_ranked.sort(key=lambda p: p[1], reverse=True)
+    vec_ranked.sort(key=lambda p: p[1], reverse=True)
+    rrf: Counter[int] = Counter()
+    for rank_i, (idx, _) in enumerate(lex_ranked, start=1):
+        rrf[idx] += 1.0 / (rrf_k + rank_i)
+    for rank_i, (idx, _) in enumerate(vec_ranked, start=1):
+        rrf[idx] += 1.0 / (rrf_k + rank_i)
+
+    fused = sorted(rrf.items(), key=lambda p: p[1], reverse=True)
+    return [(round(score * 100.0, 2), experiences[idx]) for idx, score in fused[:top_k]]
 
 
 def build_rag_prep_answer(
@@ -120,11 +170,16 @@ def build_rag_prep_answer(
     hits = retrieve_relevant_experiences(query, experiences, top_k=5)
     if not hits:
         return {
-            "answer": "No verified interview experiences are available yet. Ask seniors to submit feedback or ask placement staff to verify pending entries.",
+            "answer": (
+                "No verified placement experiences in the repository matched that query closely enough to answer reliably. "
+                "Try searching by a broader topic (e.g. SQL, DSA, OOP, Embedded) or ask seniors to submit feedback for this company."
+            ),
             "sources": [],
             "relevant_questions": [],
             "topic_guidance": [],
             "ai_used": False,
+            "insufficient_data": True,
+            "retrieval_method": "hybrid_rrf_bm25_vector",
         }
 
     sources: list[dict[str, Any]] = []
@@ -174,9 +229,9 @@ def build_rag_prep_answer(
     ]
     top_techs = [t for t, _ in tech_counts.most_common(6)]
 
-    # Deterministic grounded synthesis (always safe & available even without API key / consent)
+    # Deterministic grounded synthesis with inline [Source #N] citations
     lines = [
-        f"Based on {len(hits)} verified anonymized placement experience(s) in the institutional repository:",
+        f"Based on {len(hits)} verified anonymized experience(s) retrieved via **Hybrid RRF (Lexical + Vector)** search:",
     ]
     if top_techs:
         lines.append(f"- **Key Technologies**: {', '.join(top_techs)}")
@@ -187,7 +242,8 @@ def build_rag_prep_answer(
     if hr_qs:
         lines.append("- **HR / Behavioral Questions**:\n  " + "\n  ".join(f"• {q}" for q in hr_qs[:3]))
     if tips:
-        lines.append("- **Senior Preparation Advice**:\n  " + "\n  ".join(f"• {tp}" for tp in tips[:3]))
+        cited_tips = [f"• [Source #{idx + 1}] {tp}" for idx, tp in enumerate(tips[:3])]
+        lines.append("- **Senior Preparation Advice**:\n  " + "\n  ".join(cited_tips))
     det_answer = "\n\n".join(lines)
 
     # Optional Gemini RAG synthesis (requires explicit consent + server key; grounded ONLY in context_blocks)
@@ -225,6 +281,8 @@ def build_rag_prep_answer(
         "relevant_questions": (tech_qs[:6] + hr_qs[:3]),
         "topic_guidance": topic_guidance,
         "ai_used": ai_used,
+        "insufficient_data": False,
+        "retrieval_method": "hybrid_rrf_bm25_vector",
     }
 
 

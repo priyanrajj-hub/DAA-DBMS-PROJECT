@@ -240,10 +240,16 @@ def get_session_detail(session_id: uuid.UUID, user: AuthUser = Depends(get_curre
         access_token=user.access_token,
         params={"session_id": f"eq.{session_id}", "select": "*", "order": "turn_no.asc"},
     ) or []
+    events = rest_request(
+        "GET",
+        "ai_interview_events",
+        access_token=user.access_token,
+        params={"session_id": f"eq.{session_id}", "select": "id,event_type,detail,created_at", "order": "created_at.asc"},
+    ) or []
     for t in turns:
         if not (t.get("answer_text") or "").strip():
             t.pop("model_answer", None)
-    return {"session": sess, "config": cfg_rows[0] if cfg_rows else {}, "turns": turns}
+    return {"session": sess, "config": cfg_rows[0] if cfg_rows else {}, "turns": turns, "events": events}
 
 
 @router.post("/ai-interview/sessions/{session_id}/answer")
@@ -361,7 +367,10 @@ def submit_session_answer(
         difficulty=str(target_turn.get("difficulty") or "easy") if is_probe else next_diff,
         asked_topics=asked_topics,
         is_followup=is_probe,
+        last_question=str(target_turn.get("question_text") or ""),
+        last_answer=payload.answer_text.strip(),
         weak_gap=eval_res["probe_focus"],
+        ai_consent=bool(payload.include_ai and user.ai_consent),
     )
     ins_turn = rest_request(
         "POST",
@@ -393,7 +402,7 @@ def submit_session_answer(
     ) or []
     return {
         "completed": False,
-        "evaluated_turn": answered_turn,
+        "evaluated_turn": {**answered_turn, "bars_evidence": eval_res.get("bars_evidence", {})},
         "next_turn": nt,
         "session": upd_sess[0] if upd_sess else sess,
         "report": None,
